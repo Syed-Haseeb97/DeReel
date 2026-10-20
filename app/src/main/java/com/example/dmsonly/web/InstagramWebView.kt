@@ -24,6 +24,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.NavigationListener
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
@@ -100,7 +101,7 @@ fun InstagramWebView(
                     // Keep this enabled for compatibility; no credentials are stored by the app.
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
-                    webViewClient = InstagramWebViewClient(
+                    val client = InstagramWebViewClient(
                         onLoadingChanged = latestOnLoading,
                         onMainFrameError = latestOnError,
                         onMainFrameRecovered = latestOnRecovered,
@@ -109,7 +110,26 @@ fun InstagramWebView(
                             generation++
                         }
                     )
+                    webViewClient = client
                     webChromeClient = chromeClient
+
+                    if (WebViewFeature.isFeatureSupported(WebViewFeature.NAVIGATION_LISTENER)) {
+                        runCatching {
+                            WebViewCompat.addNavigationListener(
+                                this,
+                                object : NavigationListener {
+                                    override fun onNavigationStarted(
+                                        navigation: androidx.webkit.Navigation
+                                    ) {
+                                        client.handleNavigationStarted(this@apply, navigation.url)
+                                        // NavigationListener is also invoked for
+                                        // same-document SPA transitions, which do
+                                        // not go through shouldOverrideUrlLoading.
+                                    }
+                                }
+                            )
+                        }
+                    }
 
                     installDocumentStartShieldIfSupported(this)
 

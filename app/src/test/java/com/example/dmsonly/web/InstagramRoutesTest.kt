@@ -17,10 +17,19 @@ class InstagramRoutesTest {
     @Test
     fun feedExploreAndReelsAreBlocked() {
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/"))
+        assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/feed/"))
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/explore/"))
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/explore/tags/android/"))
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/reels/"))
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/reels/audio/123/"))
+        assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/p/postcode/"))
+        assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/tv/videocode/"))
+    }
+
+    @Test
+    fun storiesAndIndividualReelsRemainAddressable() {
+        assertFalse(InstagramRoutes.isBlocked("https://www.instagram.com/stories/user/123/"))
+        assertFalse(InstagramRoutes.isBlocked("https://www.instagram.com/reel/shortcode/"))
     }
 
     @Test

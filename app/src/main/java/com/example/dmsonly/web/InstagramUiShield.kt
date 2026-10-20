@@ -6,7 +6,7 @@ import android.webkit.WebView
  * DOM/CSS shielding is deliberately isolated here.
  *
  * URL-level blocking in InstagramRoutes/WebViewClient remains authoritative;
- * this shield removes Feed/Explore/Reels controls from Instagram's UI.
+ * this shield removes Feed/Explore/Reels controls without mutating Feed nodes.
  */
 object InstagramUiShield {
 
@@ -23,11 +23,31 @@ object InstagramUiShield {
             """a[href="https://www.instagram.com/"]""",
             """a[href^="/explore"]""",
             """a[href^="/reels"]""",
+            """a[href^="/feed"]""",
+            """a[href^="/p/"]""",
+            """a[href^="/tv/"]""",
             """a[aria-label="Home"]""",
             """a[aria-label="Explore"]""",
             """a[aria-label="Search and explore"]""",
-            """a[aria-label="Reels"]"""
-        ).joinToString(",\n") + " { display: none !important; }"
+            """a[aria-label="Search"]""",
+            """a[aria-label="Reels"]""",
+            """[role="link"][aria-label="Home"]""",
+            """[role="link"][aria-label="Explore"]""",
+            """[role="link"][aria-label="Search and explore"]""",
+            """[role="link"][aria-label="Search"]""",
+            """[role="link"][aria-label="Reels"]""",
+            """[role="button"][aria-label="Home"]""",
+            """[role="button"][aria-label="Explore"]""",
+            """[role="button"][aria-label="Search and explore"]""",
+            """[role="button"][aria-label="Search"]""",
+            """[role="button"][aria-label="Reels"]""",
+            """[role="tab"][aria-label="Home"]""",
+            """[role="tab"][aria-label="Explore"]""",
+            """[role="tab"][aria-label="Search"]""",
+            """[role="tab"][aria-label="Reels"]""",
+            """html[data-dms-only-home="true"] main article""",
+            """html[data-dms-only-home="true"] main [role="article"]"""
+        ).joinToString(",\n") + " { visibility: hidden !important; pointer-events: none !important; }"
 
         val segments = InstagramRoutes.BLOCKED_FIRST_SEGMENTS
             .joinToString(",") { "\"" + it + "\"" }
@@ -62,11 +82,28 @@ object InstagramUiShield {
   var FEED_HOSTS = [__FEED_HOSTS__];
   var STYLE_ID = "dms-only-shield-style";
   var CSS = __CSS__;
+  var lastRoutePath = location.pathname;
+  var dmReelContextActive = false;
+  var lastDmReelUrl = null;
+
+  try {
+    var referrer = new URL(document.referrer);
+    if (isDirectPath(referrer.pathname) && isIndividualReelPath(lastRoutePath)) {
+      dmReelContextActive = true;
+      lastDmReelUrl = location.href;
+    }
+  } catch (e) {}
+
+  function normalizedPath(path) {
+    var value = String(path || "/").replace(/\/+/g, "/");
+    if (value.length > 1) value = value.replace(/\/+$/, "");
+    return value || "/";
+  }
 
   function isBlockedPath(path) {
-    var parts = String(path).split("/").filter(function (s) { return s.length > 0; });
-    if (parts.length === 0) return true;
-    var first = parts[0];
+    var normalized = normalizedPath(path);
+    if (normalized === "/") return true;
+    var first = normalized.replace(/^\//, "").split("/")[0];
     try { first = decodeURIComponent(first); } catch (e) {}
     return BLOCKED_FIRST_SEGMENTS.indexOf(first.toLowerCase()) !== -1;
   }
@@ -80,42 +117,89 @@ object InstagramUiShield {
     }
   }
 
+  function isDirectPath(path) {
+    var normalized = normalizedPath(path);
+    return normalized === "/direct" || normalized.indexOf("/direct/") === 0;
+  }
+
+  function isIndividualReelPath(path) {
+    var normalized = normalizedPath(path);
+    return normalized === "/reel" || normalized.indexOf("/reel/") === 0;
+  }
+
+  function isFeedEscapePath(path) {
+    return isBlockedPath(path);
+  }
+
   function goInbox() {
     if (location.href !== INBOX_URL) location.replace(INBOX_URL);
   }
 
-  document.addEventListener("click", function (event) {
-    var target = event.target;
-    var anchor = target && target.closest ? target.closest("a[href]") : null;
-    if (anchor && isBlockedUrl(anchor.getAttribute("href"))) {
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      goInbox();
-    }
-  }, true);
-
-  ["pushState", "replaceState"].forEach(function (name) {
-    var original = history[name];
-    history[name] = function (state, title, url) {
-      if (url !== undefined && url !== null && isBlockedUrl(url)) {
-        goInbox();
-        return;
-      }
-      return original.apply(this, arguments);
-    };
-  });
-
-  function guardLocation() {
-    if (isBlockedUrl(location.href)) goInbox();
+  function returnToDmReel() {
+    if (lastDmReelUrl) location.replace(lastDmReelUrl);
+    else goInbox();
   }
 
-  window.addEventListener("popstate", guardLocation);
+  function clearDmReelContext() {
+    dmReelContextActive = false;
+    lastDmReelUrl = null;
+  }
 
-  var pending = false;
+  function routeTransitionBlocked(raw) {
+    try {
+      var target = new URL(String(raw), location.href);
+      if (FEED_HOSTS.indexOf(target.hostname.toLowerCase()) === -1) return false;
+
+      if (isDirectPath(lastRoutePath) && isIndividualReelPath(target.pathname)) {
+        dmReelContextActive = true;
+        lastDmReelUrl = target.href;
+        return false;
+      }
+      if (isIndividualReelPath(target.pathname)) {
+        if (!dmReelContextActive) {
+          goInbox();
+          return true;
+        }
+        lastDmReelUrl = target.href;
+        return false;
+      }
+      if (dmReelContextActive && isFeedEscapePath(target.pathname)) {
+        returnToDmReel();
+        return true;
+      }
+      if (dmReelContextActive) clearDmReelContext();
+      if (isBlockedUrl(target.href)) {
+        goInbox();
+        return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function updateRouteState() {
+    var currentPath = location.pathname;
+    if (isDirectPath(lastRoutePath) && isIndividualReelPath(currentPath)) {
+      dmReelContextActive = true;
+      lastDmReelUrl = location.href;
+    } else if (dmReelContextActive && isIndividualReelPath(currentPath)) {
+      lastDmReelUrl = location.href;
+    } else if (dmReelContextActive && isFeedEscapePath(currentPath)) {
+      returnToDmReel();
+      return;
+    } else if (dmReelContextActive) {
+      clearDmReelContext();
+    }
+    lastRoutePath = currentPath;
+  }
+
+  function isHomePath() {
+    return FEED_HOSTS.indexOf(location.hostname.toLowerCase()) !== -1 &&
+      (location.pathname === "/" || location.pathname === "");
+  }
 
   function installStyle() {
-    pending = false;
     if (document.getElementById(STYLE_ID)) return;
     var root = document.head || document.documentElement;
     if (!root) return;
@@ -125,10 +209,14 @@ object InstagramUiShield {
     root.appendChild(style);
   }
 
+  var stylePending = false;
   function scheduleStyle() {
-    if (pending) return;
-    pending = true;
-    setTimeout(installStyle, 100);
+    if (stylePending || document.getElementById(STYLE_ID)) return;
+    stylePending = true;
+    setTimeout(function () {
+      stylePending = false;
+      installStyle();
+    }, 100);
   }
 
   if (document.documentElement) {
@@ -138,14 +226,96 @@ object InstagramUiShield {
     );
   }
 
-  window.__DM_ONLY_APPLY__ = function () {
+  function guardLocation() {
+    if (dmReelContextActive && isFeedEscapePath(location.pathname)) {
+      returnToDmReel();
+      return;
+    }
+    if (isBlockedUrl(location.href)) goInbox();
+  }
+
+  function applyShield() {
+    updateRouteState();
     installStyle();
+
+    var root = document.documentElement;
+    var homeValue = isHomePath() ? "true" : null;
+    if (root && root.getAttribute("data-dms-only-home") !== homeValue) {
+      if (homeValue) root.setAttribute("data-dms-only-home", homeValue);
+      else root.removeAttribute("data-dms-only-home");
+    }
+
     guardLocation();
-  };
+  }
+
+  function scheduleApply() {
+    if (typeof queueMicrotask === "function") queueMicrotask(applyShield);
+    else setTimeout(applyShield, 0);
+  }
+
+  ["pushState", "replaceState"].forEach(function (name) {
+    var original = history[name];
+    history[name] = function (state, title, url) {
+      if (url !== undefined && url !== null && routeTransitionBlocked(url)) return;
+      var result = original.apply(this, arguments);
+      scheduleApply();
+      return result;
+    };
+  });
+
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    var anchor = target && target.closest ? target.closest("a[href]") : null;
+    if (anchor && routeTransitionBlocked(anchor.getAttribute("href"))) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+
+  // The DM-shared individual Reel is allowed, but vertical gestures must not
+  // turn that entry point into an endless generic Reels feed.
+  var dmReelTouchStart = null;
+
+  document.addEventListener("touchstart", function (event) {
+    if (!isIndividualReelPath(location.pathname) ||
+        !event.touches || event.touches.length !== 1) {
+      dmReelTouchStart = null;
+      return;
+    }
+    dmReelTouchStart = {
+      x: event.touches[0].clientX,
+      y: event.touches[0].clientY
+    };
+  }, { capture: true, passive: true });
+
+  document.addEventListener("touchmove", function (event) {
+    if (!isIndividualReelPath(location.pathname) ||
+        !dmReelTouchStart || !event.touches || event.touches.length !== 1) return;
+    var dx = event.touches[0].clientX - dmReelTouchStart.x;
+    var dy = event.touches[0].clientY - dmReelTouchStart.y;
+    if (Math.abs(dy) < 22 || Math.abs(dy) <= Math.abs(dx)) return;
+    if (event.cancelable) event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+  }, { capture: true, passive: false });
+
+  document.addEventListener("touchend", function () {
+    dmReelTouchStart = null;
+  }, true);
+
+  document.addEventListener("touchcancel", function () {
+    dmReelTouchStart = null;
+  }, true);
+
+  window.addEventListener("popstate", applyShield);
+  window.addEventListener("hashchange", applyShield);
+  window.addEventListener("pageshow", applyShield);
+
+  window.__DM_ONLY_APPLY__ = applyShield;
   window.__DM_ONLY_SHIELD__ = true;
 
-  installStyle();
-  guardLocation();
+  applyShield();
 })();
 """
 }

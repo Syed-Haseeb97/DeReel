@@ -38,7 +38,8 @@ This is a practical experiment, not a clinical tool. It does not measure screen 
 - Opens Instagram Direct at [instagram.com/direct/inbox](https://www.instagram.com/direct/inbox/).
 - Uses Instagram's own website login, including its supported verification and challenge screens.
 - Keeps WebView cookies and website storage so the session can persist between launches.
-- Blocks top-level navigation to Instagram Feed, Explore, and Reels.
+- Blocks top-level navigation to Instagram Feed, Explore, Reels, feed posts (`/p/`), and IGTV (`/tv/`).
+- Allows an individual Reel opened from a DM while preventing vertical swipes or route changes from turning it into the generic Reels feed.
 - Adds a DOM/JavaScript UI shield to re-hide those destinations when Instagram dynamically updates its page.
 - Uses Android's system document picker for file attachments supported by Instagram Web.
 - Provides Refresh and Clear Instagram Session actions.
@@ -51,8 +52,9 @@ The app is a native Kotlin Android shell around Instagram's website:
 
 - **Jetpack Compose + Material 3** provide the app bar, loading indicator, error UI, and menu.
 - **Android WebView** renders Instagram's actual web interface.
-- `InstagramWebViewClient` handles route policy, external links, page errors, SSL errors, and renderer-process errors.
+- `InstagramWebViewClient` handles route policy, external links, page errors, SSL errors, renderer-process errors, and same-document navigation callbacks.
 - `InstagramRoutes` contains the route allow/block rules and a single navigation decision policy.
+- `DmReelNavigationGuard` keeps the temporary allowance for an individual Reel opened from a DM separate from the generic Reels/Feed surfaces.
 - `InstagramBackNavigation` skips blocked destinations when the Android Back button walks WebView history.
 - `InstagramUiShield` hides Feed/Explore/Reels links, guards SPA history changes, and is injected at document start when supported by AndroidX WebKit (with a page-finish fallback).
 - `InstagramWebChromeClient` connects web file selection to Android's system document picker.
@@ -315,6 +317,7 @@ adb logcat | Select-String -Pattern "chromium|WebView|dmsonly"
 │       │   │   ├── ui/theme/
 │       │   │   │   └── Theme.kt
 │       │   │   └── web/
+│       │   │       ├── DmReelNavigationGuard.kt
 │       │   │       ├── InstagramRoutes.kt
 │       │   │       ├── InstagramUiShield.kt
 │       │   │       ├── InstagramWebChromeClient.kt
@@ -325,7 +328,9 @@ adb logcat | Select-String -Pattern "chromium|WebView|dmsonly"
 │       │       └── themes.xml
 │       └── test/
 │           └── java/com/example/dmsonly/web/
-│               └── InstagramRoutesTest.kt
+│               ├── DmReelNavigationGuardTest.kt
+│               ├── InstagramRoutesTest.kt
+│               └── InstagramUiShieldTest.kt
 ├── build.gradle.kts
 ├── gradle.properties
 ├── settings.gradle.kts
@@ -337,6 +342,7 @@ adb logcat | Select-String -Pattern "chromium|WebView|dmsonly"
 - **App shell, top bar, menu, back handling, error overlay:** `MainActivity.kt`
 - **WebView settings, cookies, upload picker, document-start shield, renderer recovery:** `InstagramWebView.kt`
 - **URL blocking and allowed authentication routes:** `InstagramRoutes.kt`
+- **DM-shared Reel allowance and feed-escape guard:** `DmReelNavigationGuard.kt`
 - **Navigation callbacks, SPA history policy, external links, and WebView error handling:** `InstagramWebViewClient.kt`
 - **Feed/Explore/Reels DOM shield selectors:** `InstagramUiShield.kt`
 - **File upload callback:** `InstagramWebChromeClient.kt`
@@ -419,6 +425,8 @@ Use this checklist after a build or after changing WebView behavior.
 ### Navigation and lifecycle
 
 - [ ] Feed/root, Explore, and Reels destinations redirect to the DM inbox.
+- [ ] Feed posts (`/p/`) and IGTV (`/tv/`) links redirect to the DM inbox.
+- [ ] A Reel shared in a DM opens, but vertical swipes and Reels/Feed route changes cannot turn it into the generic Reels feed.
 - [ ] Direct blocked URLs and single-page-app route changes are handled.
 - [ ] Android Back navigates browser history appropriately.
 - [ ] External HTTP(S) links open outside the app WebView.
@@ -431,6 +439,7 @@ Use this checklist after a build or after changing WebView behavior.
 - This is a WebView wrapper around Instagram's website, not an official Instagram client.
 - Instagram can change its website DOM, routes, login process, and WebView compatibility without notice.
 - Feed/Explore/Reels shielding is best-effort and may need maintenance after website updates.
+- Individual Reels opened from DMs are intentionally allowed; generic Reels, feed posts, and feed navigation remain blocked.
 - Some features available in Instagram's native app may not be supported in Instagram Web.
 - Instagram may require extra verification or restrict unusual sessions.
 - The repository's CI workflow runs unit tests and assembles a debug APK, but a successful CI result should be confirmed in the repository's **Actions** tab after a push.
