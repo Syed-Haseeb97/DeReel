@@ -50,7 +50,17 @@ class InstagramWebViewClient(
             return true
         }
         return when (val decision = InstagramRoutes.decide(request.url)) {
-            Decision.Allow -> false
+            Decision.Allow -> {
+                if (InstagramLanguagePreferences.shouldApply(request.method, request.url.host)) {
+                    view.loadUrl(
+                        request.url.toString(),
+                        InstagramLanguagePreferences.requestHeaders
+                    )
+                    true
+                } else {
+                    false
+                }
+            }
             Decision.Block -> true
             is Decision.Redirect -> {
                 if (!InstagramRoutes.isInboxUrl(view.url)) {

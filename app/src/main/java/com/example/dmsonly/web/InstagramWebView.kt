@@ -136,7 +136,10 @@ fun InstagramWebView(
                     if (generation == 0 && initialWebViewState != null) {
                         restoreState(initialWebViewState)
                     } else {
-                        loadUrl(InstagramRoutes.DM_INBOX)
+                        loadUrl(
+                            InstagramRoutes.DM_INBOX,
+                            InstagramLanguagePreferences.requestHeaders
+                        )
                     }
 
                     webView = this
