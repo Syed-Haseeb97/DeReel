@@ -29,6 +29,16 @@ jobs:
           fi
           printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode > app/google-services.json
 
+      - name: Restore fixed debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "DEBUG_KEYSTORE_BASE64 is unavailable (for example, on a forked PR); using the default debug keystore."
+            exit 0
+          fi
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > app/ci-debug.keystore
+
       - name: Run unit tests, debug build, and lint
         run: ./gradlew testDebugUnitTest assembleDebug lintDebug
 
