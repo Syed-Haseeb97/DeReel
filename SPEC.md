@@ -9,7 +9,7 @@ Unplug is an Android-first digital-wellbeing app intended to help users reduce c
 - Native Android application using Kotlin and Jetpack Compose.
 - Application ID / namespace on the native rebuild branch: `com.haseeb.unplug`.
 - The current native screen is a placeholder.
-- Authentication, cloud data, media upload, and production user flows are not implemented yet.
+- Firebase project `unplug-haseeb-20261024` exists, with Google and Email/Password providers enabled and Firestore provisioned. Firebase SDK integration, media upload, and production user flows are not implemented yet.
 - CI run #72 produced a debug APK; real-device installation and launch must be verified separately.
 
 ## Initial product requirements
@@ -28,8 +28,8 @@ Unplug is an Android-first digital-wellbeing app intended to help users reduce c
 - Do not rely on client-side checks as the security boundary.
 
 ### Media
-- Cloud Storage is the preferred Firebase option if billing setup is acceptable.
-- If a billing account is not available, evaluate Cloudinary's free tier for user-uploaded images before implementation.
+- Cloudinary is selected for user-uploaded images.
+- Keep Firebase Storage disabled while the Firebase project remains on the Spark plan.
 - Do not upload private media without clear user intent and an appropriate access policy.
 
 ### Privacy and safety
@@ -44,7 +44,8 @@ Unplug is an Android-first digital-wellbeing app intended to help users reduce c
 - Android application ID: `com.haseeb.unplug`
 - Intended Firestore region: `asia-south1` (Mumbai)
 - Authentication providers: Google and Email/Password
-- Storage: Firebase Cloud Storage if the project owner accepts the required billing-plan upgrade; otherwise assess Cloudinary.
+- Firebase Storage: disabled; the project remains on the Spark plan.
+- Image uploads: use Cloudinary; configure credentials and upload security before implementation.
 - Add SHA-1 fingerprints for every signing certificate used for Google sign-in, starting with the local debug key.
 - Re-download `google-services.json` after enabling Google sign-in so it contains the current OAuth client configuration.
 
@@ -53,12 +54,12 @@ Unplug is an Android-first digital-wellbeing app intended to help users reduce c
 1. Confirm the native rebuild branch and package ID are the intended base for development.
 2. Create the Firebase project and register the Android app with the exact ID above.
 3. Add the local debug SHA-1 and enable Google and Email/Password providers.
-4. Create Firestore in production mode in `asia-south1`; review and deploy restrictive rules before using real user data.
-5. Decide between Firebase Storage and Cloudinary based on billing preference.
+4. Firestore is provisioned in production mode in `asia-south1` with closed default rules; define and verify restrictive collection rules before using real user data.
+5. Use Cloudinary for image uploads; keep Firebase Storage disabled unless the project owner later approves billing setup.
 6. Place the downloaded configuration at `app/google-services.json` in the local native project and configure the Google Services Gradle plugin and Firebase SDK dependencies as required.
 7. Implement and test authentication states.
 8. Define the minimum Firestore schema and security rules, then test user isolation.
-9. Add image upload only after the storage provider and access model are decided.
+9. Add Cloudinary image upload only after credentials and the upload access model are configured.
 10. Build, install, and verify the app on a physical Android device; record any launch or runtime failures.
 11. Set up release signing and CI secrets without committing private signing material.
 
