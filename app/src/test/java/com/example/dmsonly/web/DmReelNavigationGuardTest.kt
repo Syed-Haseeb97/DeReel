@@ -135,4 +135,31 @@ class DmReelNavigationGuardTest {
             guard.redirectTarget("https://www.instagram.com/reel/unrelated/")
         )
     }
+
+    @Test
+    fun pageSidePinActivatesNativeSwipeGuardForExactDmReel() {
+        val guard = DmReelNavigationGuard()
+        val origin = "https://www.instagram.com/direct/t/42/"
+        val pinned = "https://www.instagram.com/reel/shared/"
+
+        assertTrue(guard.pinFromPage(origin, pinned))
+        assertTrue(guard.isDmReelPinned)
+        assertEquals(pinned, guard.pinnedReelUrl())
+        assertEquals(origin, guard.originatingDmUrl())
+        assertEquals(origin, guard.redirectTarget("https://www.instagram.com/reel/next/"))
+        guard.clearPinnedFromPage()
+        assertFalse(guard.isDmReelPinned)
+    }
+
+    @Test
+    fun pageSidePinRejectsNonDmOriginsAndNonReelDestinations() {
+        val guard = DmReelNavigationGuard()
+        assertFalse(guard.pinFromPage(
+            "https://www.instagram.com/username/", "https://www.instagram.com/reel/shared/"
+        ))
+        assertFalse(guard.pinFromPage(
+            "https://www.instagram.com/direct/t/42/", "https://www.instagram.com/explore/"
+        ))
+        assertFalse(guard.isDmReelPinned)
+    }
 }

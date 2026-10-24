@@ -116,4 +116,17 @@ class InstagramRoutesTest {
         assertFalse(InstagramRoutes.isBlocked("https://example.com/explore/"))
         assertTrue(InstagramRoutes.isInstagramHost("https://www.instagram.com/direct/"))
     }
+
+    @Test
+    fun stalePageCompletionCannotRevealAChangedOrBlockedRoute() {
+        assertFalse(InstagramRoutes.canRevealPage(
+            "https://www.instagram.com/direct/inbox/", "https://www.instagram.com/"
+        ))
+        assertFalse(InstagramRoutes.canRevealPage(
+            "https://www.instagram.com/", "https://www.instagram.com/"
+        ))
+        assertTrue(InstagramRoutes.canRevealPage(
+            "https://www.instagram.com/direct/inbox/", "https://www.instagram.com/direct/inbox/"
+        ))
+    }
 }

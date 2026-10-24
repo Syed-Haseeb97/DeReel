@@ -53,6 +53,7 @@ class InstagramUiShieldTest {
         assertTrue(script.contains("!sameIndividualReel(target.href, lastDmReelUrl)"))
         assertTrue(script.contains("function returnToDmConversation()"))
         assertTrue(script.contains("window.__DM_ONLY_PIN_DM_REEL__"))
+        assertTrue(script.contains("window.DeReelGuard.pin"))
         assertTrue(script.contains("dmReelOriginUrl || INBOX_URL"))
         assertTrue(script.contains("dmReelTouchStart"))
         assertTrue(script.contains("event.preventDefault()"))

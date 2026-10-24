@@ -201,6 +201,9 @@ object InstagramUiShield {
     lastDmReelUrl = null;
     dmReelOriginUrl = null;
     if (document.documentElement) document.documentElement.removeAttribute("data-dms-dm-reel");
+    if (isDirectPath(location.pathname)) {
+      try { if (window.DeReelGuard) window.DeReelGuard.clear(location.href); } catch (e) {}
+    }
   }
 
   window.__DM_ONLY_PIN_DM_REEL__ = function (originUrl, reelUrl) {
@@ -212,6 +215,7 @@ object InstagramUiShield {
       dmReelOriginUrl = origin.href;
       lastDmReelUrl = reel.href;
       if (document.documentElement) document.documentElement.setAttribute("data-dms-dm-reel", "true");
+      try { if (window.DeReelGuard) window.DeReelGuard.pin(origin.href, reel.href); } catch (e) {}
     } catch (e) {}
   };
 
@@ -225,6 +229,7 @@ object InstagramUiShield {
         dmReelOriginUrl = location.href;
         lastDmReelUrl = target.href;
         if (document.documentElement) document.documentElement.setAttribute("data-dms-dm-reel", "true");
+        try { if (window.DeReelGuard) window.DeReelGuard.pin(dmReelOriginUrl, lastDmReelUrl); } catch (e) {}
         return false;
       }
       if (isIndividualReelPath(target.pathname)) {
@@ -290,6 +295,7 @@ object InstagramUiShield {
       dmReelOriginUrl = "https://www.instagram.com" + lastRoutePath;
       lastDmReelUrl = location.href;
       if (document.documentElement) document.documentElement.setAttribute("data-dms-dm-reel", "true");
+      try { if (window.DeReelGuard) window.DeReelGuard.pin(dmReelOriginUrl, lastDmReelUrl); } catch (e) {}
     } else if (dmReelContextActive && isIndividualReelPath(currentPath)) {
       if (!sameIndividualReel(location.href, lastDmReelUrl)) {
         returnToDmConversation();

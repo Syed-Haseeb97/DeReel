@@ -8,6 +8,7 @@ import java.net.URI
  */
 internal class DmReelNavigationGuard {
     private var lastObservedUrl: String? = null
+    @Volatile
     private var dmReelContextActive = false
     private var lastDmReelUrl: String? = null
     private var dmOriginUrl: String? = null
@@ -18,6 +19,23 @@ internal class DmReelNavigationGuard {
     fun pinnedReelUrl(): String? = lastDmReelUrl.takeIf { isDmReelPinned }
     fun originatingDmUrl(): String? = dmOriginUrl.takeIf { isDmReelPinned }
 
+    @Synchronized
+    fun pinFromPage(originUrl: String, reelUrl: String): Boolean {
+        val originPath = pathOf(originUrl)
+        val reelPath = pathOf(reelUrl)
+        if (!isDirectPath(originPath) || !isIndividualReelPath(reelPath)) return false
+        val reelId = reelIdOf(reelUrl) ?: return false
+        dmOriginUrl = originUrl
+        lastDmReelUrl = reelUrl
+        dmReelContextActive = true
+        lastObservedUrl = reelUrl
+        return reelId.isNotBlank()
+    }
+
+    @Synchronized
+    fun clearPinnedFromPage() = clearContext()
+
+    @Synchronized
     fun exitToOriginatingDm(): String? {
         val origin = originatingDmUrl() ?: return null
         clearContext()
@@ -25,6 +43,7 @@ internal class DmReelNavigationGuard {
         return origin
     }
 
+    @Synchronized
     fun restoreFromHistory(urls: List<String>, currentIndex: Int) {
         if (currentIndex !in urls.indices || !isIndividualReelPath(pathOf(urls[currentIndex]))) return
         val currentReelId = reelIdOf(urls[currentIndex]) ?: return
@@ -32,10 +51,10 @@ internal class DmReelNavigationGuard {
         for (index in currentIndex - 1 downTo 0) {
             val previousPath = pathOf(urls[index]) ?: return
             if (isDirectPath(previousPath)) {
-                dmReelContextActive = true
                 dmOriginUrl = urls[index]
                 lastDmReelUrl = urls[currentIndex]
                 lastObservedUrl = urls[currentIndex]
+                dmReelContextActive = true
                 return
             }
             if (!isIndividualReelPath(previousPath) || reelIdOf(urls[index]) != currentReelId) return
@@ -49,6 +68,7 @@ internal class DmReelNavigationGuard {
      * Callers may invoke this from multiple WebView navigation callbacks, so
      * blocked transitions deliberately do not replace lastObservedUrl.
      */
+    @Synchronized
     fun redirectTarget(nextUrl: String?): String? {
         val target = nextUrl ?: return null
         val targetUri = runCatching { URI(target) }.getOrNull()
@@ -63,9 +83,9 @@ internal class DmReelNavigationGuard {
 
         if (isIndividualReelPath(targetPath)) {
             if (isDirectPath(previousPath)) {
-                dmReelContextActive = true
                 dmOriginUrl = lastObservedUrl
                 lastDmReelUrl = target
+                dmReelContextActive = true
             }
             if (!dmReelContextActive) {
                 lastObservedUrl = target

@@ -24,6 +24,10 @@ object InstagramRoutes {
         isInstagramHostName(uri.host) && normalizePath(uri.path) == "/direct/inbox"
     } == true
 
+    fun isDirectUrl(raw: String?): Boolean = parseJavaUri(raw)?.let { uri ->
+        isInstagramHostName(uri.host) && isDirectPath(uri.path)
+    } == true
+
     fun isStoryUrl(raw: String?): Boolean = parseJavaUri(raw)?.let { uri ->
         isInstagramHostName(uri.host) && isStoryPath(uri.path)
     } == true
@@ -45,6 +49,15 @@ object InstagramRoutes {
     fun isBlocked(raw: String?): Boolean = parseJavaUri(raw)?.let { uri ->
         isInstagramHostName(uri.host) && isBlockedPath(uri.path)
     } == true
+
+    fun canRevealPage(finishedUrl: String?, currentUrl: String?): Boolean {
+        if (finishedUrl.isNullOrBlank() || currentUrl.isNullOrBlank()) return false
+        val finished = parseJavaUri(finishedUrl) ?: return false
+        val current = parseJavaUri(currentUrl) ?: return false
+        if (!isInstagramHostName(finished.host) || !isInstagramHostName(current.host)) return false
+        return finished.toASCIIString() == current.toASCIIString() &&
+            !isBlockedPath(finished.path) && !isBlockedPath(current.path)
+    }
 
     fun decide(uri: Uri): Decision = when {
         isInstagramHost(uri) && isBlocked(uri) -> Decision.Redirect(DM_INBOX)
@@ -85,6 +98,11 @@ object InstagramRoutes {
         path == "/checkpoint" || path.startsWith("/checkpoint/") ||
         path == "/oauth" || path.startsWith("/oauth/") ||
         path == "/consent" || path.startsWith("/consent/")
+
+    private fun isDirectPath(path: String?): Boolean {
+        val normalized = normalizePath(path)
+        return normalized == "/direct" || normalized.startsWith("/direct/")
+    }
 
     private fun normalizePath(path: String?): String {
         val value = path?.trim().orEmpty()

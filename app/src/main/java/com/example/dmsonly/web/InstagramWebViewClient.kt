@@ -45,7 +45,7 @@ class InstagramWebViewClient(
             return
         }
 
-        if (InstagramRoutes.isBlocked(url) && !InstagramRoutes.isInboxUrl(view.url)) {
+        if (InstagramRoutes.isBlocked(url)) {
             view.visibility = View.INVISIBLE
             view.stopLoading()
             lastObservedMainFrameUrl = url
@@ -63,6 +63,16 @@ class InstagramWebViewClient(
 
     val isDmReelPinned: Boolean
         get() = dmReelNavigationGuard.isDmReelPinned
+
+    fun pinDmReelFromPage(originUrl: String, reelUrl: String) {
+        dmReelNavigationGuard.pinFromPage(originUrl, reelUrl)
+    }
+
+    fun clearDmReelFromPage(currentUrl: String, webViewUrl: String?) {
+        if (InstagramRoutes.isDirectUrl(currentUrl) && InstagramRoutes.isDirectUrl(webViewUrl)) {
+            dmReelNavigationGuard.clearPinnedFromPage()
+        }
+    }
 
     fun exitPinnedReelToDm(view: WebView) {
         val origin = dmReelNavigationGuard.exitToOriginatingDm() ?: InstagramRoutes.DM_INBOX
@@ -110,12 +120,10 @@ class InstagramWebViewClient(
             }
             Decision.Block -> true
             is Decision.Redirect -> {
-                if (!InstagramRoutes.isInboxUrl(view.url)) {
-                    view.visibility = View.INVISIBLE
-                    view.stopLoading()
-                    lastObservedMainFrameUrl = request.url.toString()
-                    view.loadUrl(decision.url)
-                }
+                view.visibility = View.INVISIBLE
+                view.stopLoading()
+                lastObservedMainFrameUrl = request.url.toString()
+                view.loadUrl(decision.url)
                 true
             }
             is Decision.OpenExternally -> {
@@ -138,7 +146,7 @@ class InstagramWebViewClient(
             view.loadUrl(InstagramRoutes.DM_INBOX)
             return
         }
-        if (InstagramRoutes.isBlocked(url) && !InstagramRoutes.isInboxUrl(view.url)) {
+        if (InstagramRoutes.isBlocked(url)) {
             view.visibility = View.INVISIBLE
             view.stopLoading()
             lastObservedMainFrameUrl = url
@@ -183,9 +191,16 @@ class InstagramWebViewClient(
     }
 
     override fun onPageFinished(view: WebView, url: String?) {
-        if (InstagramRoutes.isBlocked(url) ||
-            (InstagramRoutes.isStoryUrl(url) &&
-                !InstagramRoutes.canOpenStoryFrom(storySourceUrl(view)))) {
+        if (!InstagramRoutes.canRevealPage(url, view.url)) {
+            if (InstagramRoutes.isBlocked(view.url)) {
+                view.visibility = View.INVISIBLE
+                view.stopLoading()
+                view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
+            }
+            return
+        }
+        if (InstagramRoutes.isStoryUrl(url) &&
+            !InstagramRoutes.canOpenStoryFrom(storySourceUrl(view))) {
             view.visibility = View.INVISIBLE
             view.stopLoading()
             view.loadUrl(InstagramRoutes.DM_INBOX)

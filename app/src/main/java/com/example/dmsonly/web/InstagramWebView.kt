@@ -13,6 +13,7 @@ import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebSettings
+import android.webkit.JavascriptInterface
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -116,6 +117,7 @@ fun InstagramWebView(
                     )
                     webViewClient = client
                     webChromeClient = chromeClient
+                    addJavascriptInterface(DmReelGuardJavascriptBridge(this, client), "DeReelGuard")
 
                     val reelSwipeDetector = DmReelSwipeDetector(
                         ViewConfiguration.get(context).scaledTouchSlop.toFloat()
@@ -198,6 +200,23 @@ fun InstagramWebView(
             }
             webView = null
         }
+    }
+}
+
+private class DmReelGuardJavascriptBridge(
+    private val webView: WebView,
+    private val client: InstagramWebViewClient
+) {
+    @JavascriptInterface
+    fun pin(originUrl: String, reelUrl: String) {
+        // This only mutates the synchronized in-memory guard; publishing it
+        // immediately arms native touch interception before the next gesture.
+        client.pinDmReelFromPage(originUrl, reelUrl)
+    }
+
+    @JavascriptInterface
+    fun clear(currentUrl: String) {
+        webView.post { client.clearDmReelFromPage(currentUrl, webView.url) }
     }
 }
 
