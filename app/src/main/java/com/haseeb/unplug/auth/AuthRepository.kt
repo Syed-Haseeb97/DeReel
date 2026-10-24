@@ -7,7 +7,11 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.CustomCredential
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
+import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
@@ -20,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.TimeoutCancellationException
 
 interface AuthRepository {
     val currentUser: FirebaseUser?
@@ -116,11 +121,16 @@ class FirebaseAuthRepository(
         }.await() }
     }.recoverCatching { throw humanize(it) }
 
-    private fun humanize(throwable: Throwable): Throwable = when (throwable) {
-        is UsernameTakenException, is InvalidUsernameException -> throwable
-        else -> when (throwable.cause) {
-            is UsernameTakenException, is InvalidUsernameException -> throwable.cause!!
-            else -> IllegalStateException("Something went wrong. Check your connection and try again.", throwable)
+    private fun humanize(throwable: Throwable): Throwable {
+        var root = throwable
+        while (root.cause != null && root.cause !== root) root = root.cause!!
+        return when (root) {
+            is UsernameTakenException, is InvalidUsernameException -> root
+            is FirebaseAuthWeakPasswordException -> IllegalStateException("Choose a stronger password and try again.", root)
+            is FirebaseAuthUserCollisionException -> IllegalStateException("An account already uses this email. Sign in instead.", root)
+            is FirebaseAuthInvalidCredentialsException -> IllegalStateException("Check your email and password, then try again.", root)
+            is FirebaseNetworkException, is TimeoutCancellationException -> IllegalStateException("Connection timed out. Check your connection and retry.", root)
+            else -> IllegalStateException("Something went wrong. Check your connection and try again.", root)
         }
     }
 }

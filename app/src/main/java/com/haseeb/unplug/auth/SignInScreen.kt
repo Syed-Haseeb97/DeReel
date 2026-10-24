@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +53,7 @@ fun SignInScreen(state: UiState<AuthScreenState>, viewModel: AuthViewModel, modi
                     Button(onClick = { viewModel.reserveUsername(username, displayName) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.continue_label)) }
                 } else {
                     OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text(stringResource(R.string.email)) }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text(stringResource(R.string.password)) }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text(stringResource(R.string.password)) }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = { if (data.isSignUp) viewModel.signUp(email, password) else viewModel.signIn(email, password) }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (data.isSignUp) stringResource(R.string.sign_up) else stringResource(R.string.sign_in))
