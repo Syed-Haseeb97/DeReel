@@ -1,4 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Unplug</string>
+    <string name="choose_username">Choose a username</string>
+    <string name="username">Username</string>
+    <string name="display_name">Display name</string>
+    <string name="continue_label">Continue</string>
+    <string name="email">Email</string>
+    <string name="password">Password</string>
+    <string name="sign_up">Sign up</string>
+    <string name="sign_in">Sign in</string>
+    <string name="continue_with_google">Continue with Google</string>
+    <string name="have_account">Already have an account? Sign in</string>
+    <string name="need_account">New here? Create an account</string>
+    <string name="retry">Retry</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_search">Search</string>
+    <string name="tab_post">Post</string>
+    <string name="tab_activity">Activity</string>
+    <string name="tab_profile">Profile</string>
+    <string name="edit_details">Edit details</string>
 </resources>
