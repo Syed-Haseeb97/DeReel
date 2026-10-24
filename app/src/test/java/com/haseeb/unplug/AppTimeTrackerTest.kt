@@ -1,4 +1,4 @@
-package com.example.dmsonly
+package com.haseeb.unplug
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

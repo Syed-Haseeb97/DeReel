@@ -1,4 +1,4 @@
-package com.example.dmsonly
+package com.haseeb.unplug
 
 import android.content.SharedPreferences
 import android.os.SystemClock

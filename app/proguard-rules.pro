@@ -1,2 +1,1 @@
-# DMs Only does not use reflection-heavy application code.
-# Keep this file for the standard Android release configuration.
+# Unplug has no reflection-heavy application code. Keep Android's optimized defaults.
