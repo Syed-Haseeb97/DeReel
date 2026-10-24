@@ -17,27 +17,47 @@ class InstagramRoutesTest {
     @Test
     fun homeFeedAndGeneralReelsAreBlocked() {
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/"))
+        assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/?source=stories-back"))
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/feed/"))
+        assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/feed/timeline/"))
+        assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/%66eed/"))
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/reels/"))
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/reels/audio/123/"))
     }
 
     @Test
-    fun exploreSearchAndProfilesRemainAccessible() {
+    fun peopleSearchAndProfileDestinationsRemainAccessible() {
         val allowedRoutes = listOf(
             "https://www.instagram.com/explore/",
+            "https://www.instagram.com/explore/search/",
             "https://www.instagram.com/explore/search/keyword/",
+            "https://www.instagram.com/explore/search/people/",
             "https://www.instagram.com/username/",
             "https://www.instagram.com/username/reels/",
-            "https://www.instagram.com/profile-with-reels/",
-            "https://www.instagram.com/p/postcode/",
-            "https://www.instagram.com/tv/videocode/"
+            "https://www.instagram.com/profile-with-reels/"
         )
 
         allowedRoutes.forEach { url ->
             assertFalse("Should allow $url", InstagramRoutes.isBlocked(url))
             assertEquals(InstagramRoutes.Decision.Allow, InstagramRoutes.decide(url))
         }
+    }
+
+    @Test
+    fun exploreFeedsPostsAndVideoDestinationsAreBlockedButSearchRemainsOpen() {
+        val blockedRoutes = listOf(
+            "https://www.instagram.com/explore/popular/",
+            "https://www.instagram.com/explore/tags/cats/",
+            "https://www.instagram.com/explore/locations/123/",
+            "https://www.instagram.com/p/postcode/",
+            "https://www.instagram.com/tv/videocode/"
+        )
+
+        blockedRoutes.forEach { url ->
+            assertTrue("Should block $url", InstagramRoutes.isBlocked(url))
+        }
+        assertFalse(InstagramRoutes.isBlocked("https://www.instagram.com/explore/search/keyword/"))
+        assertFalse(InstagramRoutes.isBlocked("https://www.instagram.com/person/"))
     }
 
     @Test

@@ -7,35 +7,40 @@ import org.junit.Test
 class InstagramUiShieldTest {
 
     @Test
-    fun shieldHidesHomeAndReelsButKeepsExploreAndSearchControls() {
+    fun shieldHidesFeedAndSearchContentButKeepsPeopleSearchControls() {
         val script = InstagramUiShield.script
 
         assertTrue(script.contains("""html[data-dms-only-home=\"true\"] main article"""))
-        assertTrue(script.contains("""a[href^=\"/reels\"]"""))
-        assertTrue(script.contains("""a[href^=\"/feed\"]"""))
-        assertTrue(script.contains("""a[aria-label=\"Home\"]"""))
-        assertFalse(script.contains("""a[href^=\"/explore\"]"""))
-        assertFalse(script.contains("""a[aria-label=\"Explore\"]"""))
-        assertFalse(script.contains("""a[aria-label=\"Search\"]"""))
-        assertTrue(script.contains("visibility: hidden !important"))
-        assertTrue(script.contains("pointer-events: none !important"))
-        assertFalse(script.contains("function hideFeedPosts()"))
-        assertFalse(script.contains("setProperty(\"display\", \"none\""))
-        assertFalse(script.contains("/explore"))
-        assertFalse(script.contains("aria-label=\\\"Search\\\""))
+        assertTrue(script.contains("data-dms-search-filtered"))
+        assertTrue(script.contains("function applySearchContentFilter()"))
+        assertTrue(script.contains("function isPeopleSearchPath(path)"))
+        assertTrue(script.contains("display: none !important"))
+        assertFalse(script.contains("a[aria-label=\"Search\"]"))
+        assertFalse(script.contains("a[aria-label=\"Explore\"]"))
     }
 
     @Test
-    fun shieldBlocksBlockedSpaRoutesIncludingRoot() {
+    fun shieldBlocksFeedRoutesThroughSpaAndBrowserHistory() {
         val script = InstagramUiShield.script
 
         assertTrue(script.contains("function isBlockedPath(path)"))
-        assertTrue(script.contains("""if (normalized === "/") return true;"""))
-        assertTrue(script.contains("function isBlockedUrl(raw)"))
-        assertTrue(script.contains("function guardLocation()"))
-        assertTrue(script.contains("""["pushState", "replaceState"]"""))
-        assertTrue(script.contains("""window.addEventListener("popstate", applyShield)"""))
-        assertTrue(script.contains("""window.addEventListener("hashchange", applyShield)"""))
+        assertTrue(script.contains("if (normalized === \"/\") return true;"))
+        assertTrue(script.contains("function routeTransitionBlocked(raw)"))
+        assertTrue(script.contains("function guardHistoryBack(delta)"))
+        assertTrue(script.contains("history.back = function ()"))
+        assertTrue(script.contains("history.go = function (delta)"))
+        assertTrue(script.contains("location.replace(SAFE_BACK_URL)"))
+        assertTrue(script.contains("window.addEventListener(\"popstate\", function ()"))
+        assertTrue(script.contains("window.addEventListener(\"hashchange\", applyShield)"))
+    }
+
+    @Test
+    fun shieldAllowsPeopleSearchPathButBlocksContentDestinations() {
+        val script = InstagramUiShield.script
+
+        assertTrue(script.contains("return normalized === \"/explore\" || normalized === \"/explore/search\""))
+        assertTrue(script.contains("isSearchContentPath(target.pathname)"))
+        assertTrue(script.contains("anchor.closest('[role=\"gridcell\"], article, [role=\"article\"]')"))
     }
 
     @Test
@@ -46,10 +51,8 @@ class InstagramUiShieldTest {
         assertTrue(script.contains("function isIndividualReelPath(path)"))
         assertTrue(script.contains("function sameIndividualReel(raw, reference)"))
         assertTrue(script.contains("!sameIndividualReel(target.href, lastDmReelUrl)"))
-        assertTrue(script.contains("function routeTransitionBlocked(raw)"))
         assertTrue(script.contains("function returnToDmReel()"))
         assertTrue(script.contains("dmReelTouchStart"))
-        assertTrue(script.contains("!dmReelContextActive || !isIndividualReelPath(location.pathname)"))
         assertTrue(script.contains("event.preventDefault()"))
         assertTrue(script.contains("passive: false"))
     }
@@ -57,7 +60,6 @@ class InstagramUiShieldTest {
     @Test
     fun shieldDoesNotPersistReelContextInStorage() {
         val script = InstagramUiShield.script
-
         assertFalse(script.contains("sessionStorage"))
         assertFalse(script.contains("localStorage"))
     }

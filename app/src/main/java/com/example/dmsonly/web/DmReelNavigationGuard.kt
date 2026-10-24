@@ -114,9 +114,5 @@ internal class DmReelNavigationGuard {
     private fun isIndividualReelPath(path: String?): Boolean =
         path == "/reel" || path?.startsWith("/reel/") == true
 
-    private fun isFeedEscapePath(path: String?): Boolean {
-        if (path == "/") return true
-        val firstSegment = path?.removePrefix("/")?.substringBefore("/")?.lowercase() ?: return false
-        return firstSegment in InstagramRoutes.BLOCKED_FIRST_SEGMENTS
-    }
+    private fun isFeedEscapePath(path: String?): Boolean = InstagramRoutes.isBlockedPath(path)
 }

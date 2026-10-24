@@ -33,7 +33,8 @@ object InstagramUiShield {
             """[role="tab"][aria-label="Reels"]""",
             """html[data-dms-only-home="true"] main article""",
             """html[data-dms-only-home="true"] main [role="article"]"""
-        ).joinToString(",\n") + " { visibility: hidden !important; pointer-events: none !important; }"
+        ).joinToString(",\n") + " { visibility: hidden !important; pointer-events: none !important; }\n" +
+            "html[data-dms-only-search=\"true\"] [data-dms-search-filtered=\"true\"] { display: none !important; }"
 
         val segments = InstagramRoutes.BLOCKED_FIRST_SEGMENTS
             .joinToString(",") { "\"" + it + "\"" }
@@ -43,6 +44,7 @@ object InstagramUiShield {
 
         return TEMPLATE
             .replace("__INBOX_URL__", InstagramRoutes.DM_INBOX)
+            .replace("__SAFE_BACK_URL__", InstagramRoutes.SAFE_BACK_URL)
             .replace("__BLOCKED_SEGMENTS__", segments)
             .replace("__FEED_HOSTS__", hosts)
             .replace("__CSS__", jsString(css))
@@ -64,11 +66,14 @@ object InstagramUiShield {
   }
 
   var INBOX_URL = "__INBOX_URL__";
+  var SAFE_BACK_URL = "__SAFE_BACK_URL__";
   var BLOCKED_FIRST_SEGMENTS = [__BLOCKED_SEGMENTS__];
   var FEED_HOSTS = [__FEED_HOSTS__];
   var STYLE_ID = "dms-only-shield-style";
   var CSS = __CSS__;
   var lastRoutePath = location.pathname;
+  var observedRoutes = [location.href];
+  var observedRouteIndex = 0;
   var dmReelContextActive = false;
   var lastDmReelUrl = null;
 
@@ -91,7 +96,19 @@ object InstagramUiShield {
     if (normalized === "/") return true;
     var first = normalized.replace(/^\//, "").split("/")[0];
     try { first = decodeURIComponent(first); } catch (e) {}
+    if (first.toLowerCase() === "explore") return !isPeopleSearchPath(normalized);
     return BLOCKED_FIRST_SEGMENTS.indexOf(first.toLowerCase()) !== -1;
+  }
+
+  function isPeopleSearchPath(path) {
+    var normalized = normalizedPath(path).toLowerCase();
+    return normalized === "/explore" || normalized === "/explore/search" ||
+      normalized.indexOf("/explore/search/") === 0;
+  }
+
+  function isStoryPath(path) {
+    var normalized = normalizedPath(path).toLowerCase();
+    return normalized === "/stories" || normalized.indexOf("/stories/") === 0;
   }
 
   function isBlockedUrl(raw) {
@@ -101,6 +118,33 @@ object InstagramUiShield {
     } catch (e) {
       return false;
     }
+  }
+
+  function isSearchContentPath(path) {
+    var normalized = normalizedPath(path).toLowerCase();
+    return isBlockedPath(normalized) || normalized === "/reel" || normalized.indexOf("/reel/") === 0;
+  }
+
+  function applySearchContentFilter() {
+    var root = document.documentElement;
+    if (!root) return;
+    var active = isPeopleSearchPath(location.pathname);
+    if (active) root.setAttribute("data-dms-only-search", "true");
+    else root.removeAttribute("data-dms-only-search");
+
+    document.querySelectorAll('[data-dms-search-filtered="true"]').forEach(function (item) {
+      item.removeAttribute("data-dms-search-filtered");
+    });
+    if (!active) return;
+    document.querySelectorAll("a[href]").forEach(function (anchor) {
+      try {
+        var target = new URL(anchor.href, location.href);
+        if (FEED_HOSTS.indexOf(target.hostname.toLowerCase()) === -1 ||
+            !isSearchContentPath(target.pathname)) return;
+        var card = anchor.closest('[role="gridcell"], article, [role="article"]') || anchor;
+        card.setAttribute("data-dms-search-filtered", "true");
+      } catch (e) {}
+    });
   }
 
   function isDirectPath(path) {
@@ -186,6 +230,29 @@ object InstagramUiShield {
     }
   }
 
+  function previousAllowedRouteIndex(startIndex) {
+    for (var i = Math.min(startIndex, observedRouteIndex - 1); i >= 0; i--) {
+      if (observedRoutes[i] && !isBlockedUrl(observedRoutes[i])) return i;
+    }
+    return -1;
+  }
+
+  function guardHistoryBack(delta) {
+    if (delta >= 0) return false;
+    var requestedIndex = observedRouteIndex + delta;
+    var safeIndex = previousAllowedRouteIndex(requestedIndex);
+    if (safeIndex >= 0) {
+      originalHistoryGo.call(history, safeIndex - observedRouteIndex);
+      return true;
+    }
+    var requestedUrl = observedRoutes[requestedIndex];
+    if (isStoryPath(location.pathname) || (requestedUrl && isBlockedUrl(requestedUrl))) {
+      location.replace(SAFE_BACK_URL);
+      return true;
+    }
+    return false;
+  }
+
   function updateRouteState() {
     var currentPath = location.pathname;
     if (isDirectPath(lastRoutePath) && isIndividualReelPath(currentPath)) {
@@ -206,11 +273,6 @@ object InstagramUiShield {
     lastRoutePath = currentPath;
   }
 
-  function isHomePath() {
-    return FEED_HOSTS.indexOf(location.hostname.toLowerCase()) !== -1 &&
-      (location.pathname === "/" || location.pathname === "");
-  }
-
   function installStyle() {
     if (document.getElementById(STYLE_ID)) return;
     var root = document.head || document.documentElement;
@@ -228,6 +290,7 @@ object InstagramUiShield {
     setTimeout(function () {
       stylePending = false;
       installStyle();
+      applySearchContentFilter();
     }, 100);
   }
 
@@ -256,12 +319,13 @@ object InstagramUiShield {
     installStyle();
 
     var root = document.documentElement;
-    var homeValue = isHomePath() ? "true" : null;
+    var homeValue = isBlockedUrl(location.href) ? "true" : null;
     if (root && root.getAttribute("data-dms-only-home") !== homeValue) {
       if (homeValue) root.setAttribute("data-dms-only-home", homeValue);
       else root.removeAttribute("data-dms-only-home");
     }
 
+    applySearchContentFilter();
     guardLocation();
   }
 
@@ -270,15 +334,49 @@ object InstagramUiShield {
     else setTimeout(applyShield, 0);
   }
 
+  var originalHistoryGo = history.go;
+  var originalHistoryBack = history.back;
   ["pushState", "replaceState"].forEach(function (name) {
     var original = history[name];
     history[name] = function (state, title, url) {
-      if (url !== undefined && url !== null && routeTransitionBlocked(url)) return;
+      var targetUrl = null;
+      if (url !== undefined && url !== null) {
+        targetUrl = new URL(String(url), location.href).href;
+        if (routeTransitionBlocked(targetUrl)) return;
+      }
       var result = original.apply(this, arguments);
+      if (targetUrl !== null) {
+        if (name === "pushState") {
+          observedRoutes = observedRoutes.slice(0, observedRouteIndex + 1);
+          observedRoutes.push(targetUrl);
+          observedRouteIndex = observedRoutes.length - 1;
+        } else {
+          observedRoutes[observedRouteIndex] = targetUrl;
+        }
+      }
       scheduleApply();
       return result;
     };
   });
+
+  try {
+    var initialReferrer = new URL(document.referrer);
+    if (FEED_HOSTS.indexOf(initialReferrer.hostname.toLowerCase()) !== -1 &&
+        !isBlockedUrl(initialReferrer.href)) {
+      observedRoutes.unshift(initialReferrer.href);
+      observedRouteIndex = 1;
+    }
+  } catch (e) {}
+
+  history.go = function (delta) {
+    var steps = Number(delta);
+    if (steps < 0 && guardHistoryBack(steps)) return;
+    return originalHistoryGo.apply(this, arguments);
+  };
+  history.back = function () {
+    if (guardHistoryBack(-1)) return;
+    return originalHistoryBack.apply(this, arguments);
+  };
 
   document.addEventListener("click", function (event) {
     var target = event.target;
@@ -325,7 +423,23 @@ object InstagramUiShield {
     dmReelTouchStart = null;
   }, true);
 
-  window.addEventListener("popstate", applyShield);
+  window.addEventListener("popstate", function () {
+    var currentUrl = location.href;
+    var previousIndex = observedRoutes.lastIndexOf(currentUrl);
+    if (previousIndex >= 0) observedRouteIndex = previousIndex;
+    else {
+      observedRoutes = observedRoutes.slice(0, observedRouteIndex + 1);
+      observedRoutes.push(currentUrl);
+      observedRouteIndex = observedRoutes.length - 1;
+    }
+    if (isBlockedUrl(currentUrl)) {
+      var root = document.documentElement;
+      if (root) root.setAttribute("data-dms-only-home", "true");
+      location.replace(SAFE_BACK_URL);
+      return;
+    }
+    applyShield();
+  }, true);
   window.addEventListener("hashchange", applyShield);
   window.addEventListener("pageshow", applyShield);
 

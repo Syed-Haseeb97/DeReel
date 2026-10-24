@@ -72,6 +72,20 @@ class DmReelNavigationGuardTest {
     }
 
     @Test
+    fun searchCannotOpenAnIndividualReelButDmShareCan() {
+        val searchGuard = DmReelNavigationGuard()
+        searchGuard.redirectTarget("https://www.instagram.com/explore/search/keyword/")
+        assertEquals(
+            InstagramRoutes.DM_INBOX,
+            searchGuard.redirectTarget("https://www.instagram.com/reel/from-search/")
+        )
+
+        val dmGuard = DmReelNavigationGuard()
+        dmGuard.redirectTarget(InstagramRoutes.DM_INBOX)
+        assertNull(dmGuard.redirectTarget("https://www.instagram.com/reel/from-dm/"))
+    }
+
+    @Test
     fun restoredHistoryRetainsDmReelContextAndRejectsDifferentReel() {
         val guard = DmReelNavigationGuard()
         val history = listOf(

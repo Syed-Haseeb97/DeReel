@@ -36,7 +36,8 @@ class InstagramWebViewClient(
         }
 
         if (InstagramRoutes.isBlocked(url) && !InstagramRoutes.isInboxUrl(view.url)) {
-            view.loadUrl(InstagramRoutes.DM_INBOX)
+            view.stopLoading()
+            view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
         }
     }
 
@@ -44,6 +45,7 @@ class InstagramWebViewClient(
         if (!request.isForMainFrame) return false
         dmReelNavigationGuard.redirectTarget(view.url)
         dmReelNavigationGuard.redirectTarget(request.url.toString())?.let { returnTo ->
+            view.stopLoading()
             view.loadUrl(returnTo)
             return true
         }
@@ -51,7 +53,10 @@ class InstagramWebViewClient(
             Decision.Allow -> false
             Decision.Block -> true
             is Decision.Redirect -> {
-                if (!InstagramRoutes.isInboxUrl(view.url)) view.loadUrl(decision.url)
+                if (!InstagramRoutes.isInboxUrl(view.url)) {
+                    view.stopLoading()
+                    view.loadUrl(decision.url)
+                }
                 true
             }
             is Decision.OpenExternally -> {
@@ -63,23 +68,34 @@ class InstagramWebViewClient(
 
     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
         dmReelNavigationGuard.redirectTarget(url)?.let { returnTo ->
+            view.stopLoading()
             view.loadUrl(returnTo)
             return
         }
         if (InstagramRoutes.isBlocked(url) && !InstagramRoutes.isInboxUrl(view.url)) {
-            view.loadUrl(InstagramRoutes.DM_INBOX)
+            view.stopLoading()
+            view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
+            return
         }
         super.doUpdateVisitedHistory(view, url, isReload)
     }
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         val history = view.copyBackForwardList()
-        dmReelNavigationGuard.restoreFromHistory(
-            (0..history.currentIndex).map { history.getItemAtIndex(it).url },
-            history.currentIndex
-        )
+        if (history.currentIndex >= 0) {
+            dmReelNavigationGuard.restoreFromHistory(
+                (0..history.currentIndex).map { history.getItemAtIndex(it).url },
+                history.currentIndex
+            )
+        }
         dmReelNavigationGuard.redirectTarget(url)?.let { returnTo ->
+            view.stopLoading()
             view.loadUrl(returnTo)
+            return
+        }
+        if (InstagramRoutes.isBlocked(url)) {
+            view.stopLoading()
+            view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
             return
         }
         onLoadingChanged(true)

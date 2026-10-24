@@ -10,22 +10,30 @@ object InstagramBackNavigation {
         if (InstagramRoutes.isInboxUrl(webView.url)) return false
 
         val history = webView.copyBackForwardList()
-        var target = history.currentIndex - 1
-
-        while (target >= 0) {
-            val url = history.getItemAtIndex(target).url
-            if (!InstagramRoutes.isBlocked(url)) {
-                webView.goBackOrForward(target - history.currentIndex)
-                return true
-            }
-            target--
+        val urls = if (history.currentIndex >= 0) {
+            (0..history.currentIndex).map { history.getItemAtIndex(it).url }
+        } else {
+            emptyList()
+        }
+        val target = previousAllowedHistoryIndex(urls, history.currentIndex)
+        if (target != null) {
+            webView.goBackOrForward(target - history.currentIndex)
+            return true
         }
 
         if (!InstagramRoutes.isAuthFlowUrl(webView.url)) {
-            webView.loadUrl(InstagramRoutes.DM_INBOX)
+            webView.loadUrl(InstagramRoutes.SAFE_BACK_URL)
             return true
         }
 
         return false
+    }
+
+    internal fun previousAllowedHistoryIndex(urls: List<String>, currentIndex: Int): Int? {
+        if (currentIndex !in urls.indices) return null
+        for (index in currentIndex - 1 downTo 0) {
+            if (!InstagramRoutes.isBlocked(urls[index])) return index
+        }
+        return null
     }
 }
