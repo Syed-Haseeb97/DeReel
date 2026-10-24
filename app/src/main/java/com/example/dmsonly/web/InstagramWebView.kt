@@ -127,18 +127,19 @@ fun InstagramWebView(
                                 false
                             }
                             MotionEvent.ACTION_MOVE -> {
-                                if (reelSwipeDetector.consumeVerticalMove(
+                                reelSwipeDetector.consumeVerticalMove(
                                         event.x,
                                         event.y,
                                         client.isDmReelPinned
-                                    )) {
-                                    client.exitPinnedReelToDm(this)
-                                    true
-                                } else false
+                                    ) {
+                                        client.exitPinnedReelToDm(this)
+                                    }
+                            }
+                            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
+                                reelSwipeDetector.onPointerChange()
                             }
                             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                reelSwipeDetector.reset()
-                                false
+                                reelSwipeDetector.endGesture()
                             }
                             else -> false
                         }
