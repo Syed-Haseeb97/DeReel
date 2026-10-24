@@ -11,6 +11,7 @@ if (keystorePropertiesFile.exists()) {
     keystorePropertiesFile.inputStream().use { input -> keystoreProperties.load(input) }
 }
 val hasReleaseKeystore = keystorePropertiesFile.exists()
+val ciDebugKeystore = rootProject.file("app/ci-debug.keystore")
 
 android {
     namespace = "com.haseeb.unplug"
@@ -25,6 +26,12 @@ android {
     }
 
     signingConfigs {
+        create("ciDebug") {
+            storeFile = ciDebugKeystore
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             if (hasReleaseKeystore) {
                 storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
@@ -38,6 +45,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (ciDebugKeystore.exists()) {
+                signingConfig = signingConfigs.getByName("ciDebug")
+            }
+        }
         release {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
