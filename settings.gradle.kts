@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "DMsOnly"
+rootProject.name = "Unplug"
 include(":app")

@@ -19,13 +19,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle 9.6
-        uses: gradle/actions/setup-gradle@v6
+      - name: Run unit tests, debug build, and lint
+        run: ./gradlew testDebugUnitTest assembleDebug lintDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
         with:
-          gradle-version: "9.6.0"
-
-      - name: Run unit tests
-        run: gradle test
-
-      - name: Assemble debug APK
-        run: gradle assembleDebug
+          name: unplug-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

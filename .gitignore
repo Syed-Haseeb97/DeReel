@@ -1,6 +1,8 @@
 # Gradle
 .gradle/
+.kotlin/
 build/
+**/build/
 !gradle/wrapper/gradle-wrapper.jar
 
 # Android Studio
@@ -9,8 +11,11 @@ build/
 .externalNativeBuild/
 .cxx/
 
-# Local SDK/config
+# Local Android SDK/config and signing secrets
 local.properties
+*.jks
+*.keystore
+keystore.properties
 
 # OS/editor
 .DS_Store
