@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -19,15 +20,8 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Restore Firebase Android config
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
-            echo "GOOGLE_SERVICES_JSON is unavailable (for example, on a forked PR); skipping config restore."
-            exit 0
-          fi
-          printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode > app/google-services.json
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Restore fixed debug keystore
         env:
@@ -45,6 +39,6 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: unplug-debug-apk
+          name: DeReel-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

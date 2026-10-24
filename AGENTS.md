@@ -1,6 +1,6 @@
-# Unplug
+# DeReel
 
-Unplug is a native Android app starter with a single placeholder Compose screen.
+DeReel is an Android utility built around an embedded Instagram WebView.
 
 ## Build and verify
 
@@ -8,4 +8,4 @@ Unplug is a native Android app starter with a single placeholder Compose screen.
 - Tests: `./gradlew testDebugUnitTest`
 - Lint: `./gradlew lintDebug`
 
-Read `SPEC.md` before coding if it exists. Keep feature packages under `com.haseeb.unplug` and name feature branches `feature/<slice>`.
+Read `SPEC.md` before coding if it exists. Keep Android namespace and application ID as `com.example.dmsonly`. Name feature branches `feature/<slice>`.

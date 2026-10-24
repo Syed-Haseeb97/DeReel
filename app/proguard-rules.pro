@@ -1,1 +1,1 @@
-# Unplug has no reflection-heavy application code. Keep Android's optimized defaults.
+# DeReel has no reflection-heavy application code. Keep Android's optimized defaults.

@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Unplug"
+rootProject.name = "DeReel"
 include(":app")
