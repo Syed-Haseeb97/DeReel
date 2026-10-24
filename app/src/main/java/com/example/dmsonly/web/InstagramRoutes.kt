@@ -51,7 +51,6 @@ object InstagramRoutes {
 
     fun isBlockedPath(path: String?): Boolean {
         val normalized = normalizePath(path)
-        if (normalized == "/") return true
         return normalized.removePrefix("/").substringBefore("/").lowercase() in BLOCKED_FIRST_SEGMENTS
     }
 

@@ -2,10 +2,6 @@ package com.example.dmsonly.web
 
 import java.net.URI
 
-/**
- * Keeps the temporary allowance for a Reel opened from a DM separate from
- * the generic Reels/feed destinations. This is intentionally in-memory only.
- */
 internal class DmReelNavigationGuard {
     private var lastObservedUrl: String? = null
     private var dmReelContextActive = false
@@ -26,65 +22,43 @@ internal class DmReelNavigationGuard {
         }
     }
 
-    /**
-     * Returns a safe destination when a navigation attempts to leave a
-     * DM-originated individual Reel for the generic feed/Explore/Reels surface.
-     *
-     * Callers may invoke this from multiple WebView navigation callbacks, so
-     * blocked transitions deliberately do not replace lastObservedUrl.
-     */
     fun redirectTarget(nextUrl: String?): String? {
         val target = nextUrl ?: return null
         val targetUri = runCatching { URI(target) }.getOrNull()
         if (targetUri == null || !isInstagramHost(targetUri.host)) {
-            clearContext()
+            dmReelContextActive = false
+            lastDmReelUrl = null
             lastObservedUrl = target
             return null
         }
-
-        val targetPath = normalizePath(targetUri.path)
         val previousPath = pathOf(lastObservedUrl)
+        val targetPath = targetUri.path?.replace(Regex("/+"), "/")?.trimEnd('/')
 
         if (isIndividualReelPath(targetPath)) {
             if (isDirectPath(previousPath)) dmReelContextActive = true
-            if (!dmReelContextActive) {
+            if (dmReelContextActive) {
+                lastDmReelUrl = target
+            } else {
                 lastObservedUrl = target
                 return InstagramRoutes.DM_INBOX
             }
-            lastDmReelUrl = target
-            lastObservedUrl = target
-            return null
+        } else if (isGenericReelsPath(targetPath) && dmReelContextActive) {
+            return lastDmReelUrl ?: InstagramRoutes.DM_INBOX
+        } else {
+            dmReelContextActive = false
+            lastDmReelUrl = null
         }
 
-        if (isFeedEscapePath(targetPath)) {
-            if (dmReelContextActive) {
-                return lastDmReelUrl ?: InstagramRoutes.DM_INBOX
-            }
-            // The native route policy handles blocked destinations.
-            lastObservedUrl = target
-            return null
-        }
-
-        clearContext()
         lastObservedUrl = target
         return null
-    }
-
-    private fun clearContext() {
-        dmReelContextActive = false
-        lastDmReelUrl = null
     }
 
     private fun pathOf(url: String?): String? =
         url?.let { runCatching { URI(it) }.getOrNull() }
             ?.takeIf { isInstagramHost(it.host) }
             ?.path
-            ?.let(::normalizePath)
-
-    private fun normalizePath(path: String?): String {
-        val value = path?.replace(Regex("/+"), "/")?.trimEnd('/')
-        return if (value.isNullOrEmpty()) "/" else value
-    }
+            ?.replace(Regex("/+"), "/")
+            ?.trimEnd('/')
 
     private fun isInstagramHost(host: String?): Boolean =
         host.equals("instagram.com", ignoreCase = true) ||
@@ -96,9 +70,6 @@ internal class DmReelNavigationGuard {
     private fun isIndividualReelPath(path: String?): Boolean =
         path == "/reel" || path?.startsWith("/reel/") == true
 
-    private fun isFeedEscapePath(path: String?): Boolean {
-        if (path == "/") return true
-        val firstSegment = path?.removePrefix("/")?.substringBefore("/")?.lowercase() ?: return false
-        return firstSegment in InstagramRoutes.BLOCKED_FIRST_SEGMENTS
-    }
+    private fun isGenericReelsPath(path: String?): Boolean =
+        path == "/reels" || path?.startsWith("/reels/") == true
 }

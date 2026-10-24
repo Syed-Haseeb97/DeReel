@@ -24,9 +24,12 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.webkit.NavigationListener
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.activity.ComponentActivity
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import androidx.webkit.WebSettingsCompat
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -34,6 +37,7 @@ fun InstagramWebView(
     modifier: Modifier = Modifier,
     initialWebViewState: Bundle? = null,
     reloadToken: Int = 0,
+    darkAppearance: Boolean,
     onWebViewReady: (WebView) -> Unit,
     onLoadingChanged: (Boolean) -> Unit,
     onError: (String) -> Unit,
@@ -45,6 +49,7 @@ fun InstagramWebView(
     val latestOnLoading by androidx.compose.runtime.rememberUpdatedState(onLoadingChanged)
     val latestOnError by androidx.compose.runtime.rememberUpdatedState(onError)
     val latestOnRecovered by androidx.compose.runtime.rememberUpdatedState(onRecovered)
+    val lifecycleOwner = (androidx.compose.ui.platform.LocalContext.current as ComponentActivity)
 
     val chromeClient = remember {
         InstagramWebChromeClient { latestOnLoading(it < 100) }
@@ -58,6 +63,25 @@ fun InstagramWebView(
 
     SideEffect {
         chromeClient.launchChooser = { intent -> chooserLauncher.launch(intent) }
+        webView?.let { applyWebAppearance(it, darkAppearance) }
+    }
+
+    DisposableEffect(lifecycleOwner, webView) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    webView?.onPause()
+                    CookieManager.getInstance().flush()
+                }
+                Lifecycle.Event.ON_RESUME -> webView?.onResume()
+                else -> Unit
+            }
+        }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     LaunchedEffect(reloadToken) {
@@ -78,6 +102,8 @@ fun InstagramWebView(
                     if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                         WebView.setWebContentsDebuggingEnabled(true)
                     }
+
+                    applyWebAppearance(this, darkAppearance)
 
                     settings.apply {
                         javaScriptEnabled = true
@@ -101,35 +127,17 @@ fun InstagramWebView(
                     // Keep this enabled for compatibility; no credentials are stored by the app.
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
-                    val client = InstagramWebViewClient(
+                    webViewClient = InstagramWebViewClient(
                         onLoadingChanged = latestOnLoading,
                         onMainFrameError = latestOnError,
                         onMainFrameRecovered = latestOnRecovered,
                         onRendererGone = {
+                            chromeClient.cancelPendingFileChooser()
                             latestOnError("Instagram's WebView process stopped. Recreating the WebView…")
                             generation++
                         }
                     )
-                    webViewClient = client
                     webChromeClient = chromeClient
-
-                    if (WebViewFeature.isFeatureSupported(WebViewFeature.NAVIGATION_LISTENER)) {
-                        runCatching {
-                            WebViewCompat.addNavigationListener(
-                                this,
-                                object : NavigationListener {
-                                    override fun onNavigationStarted(
-                                        navigation: androidx.webkit.Navigation
-                                    ) {
-                                        client.handleNavigationStarted(this@apply, navigation.url)
-                                        // NavigationListener is also invoked for
-                                        // same-document SPA transitions, which do
-                                        // not go through shouldOverrideUrlLoading.
-                                    }
-                                }
-                            )
-                        }
-                    }
 
                     installDocumentStartShieldIfSupported(this)
 
@@ -148,6 +156,7 @@ fun InstagramWebView(
                 onWebViewReady(it)
             },
             onRelease = {
+                chromeClient.cancelPendingFileChooser()
                 it.stopLoading()
                 it.destroy()
             }
@@ -157,12 +166,26 @@ fun InstagramWebView(
     DisposableEffect(Unit) {
         onDispose {
             CookieManager.getInstance().flush()
+            chromeClient.cancelPendingFileChooser()
             webView?.let {
                 it.stopLoading()
                 it.destroy()
             }
             webView = null
         }
+    }
+}
+
+@Suppress("DEPRECATION")
+private fun applyWebAppearance(webView: WebView, darkAppearance: Boolean) {
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+        WebSettingsCompat.setForceDark(
+            webView.settings,
+            if (darkAppearance) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF
+        )
+    }
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+        WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.settings, darkAppearance)
     }
 }
 
