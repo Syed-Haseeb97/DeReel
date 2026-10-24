@@ -1,7 +1,5 @@
 package com.haseeb.unplug.nav
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -19,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -29,12 +26,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.haseeb.unplug.R
+import com.haseeb.unplug.activity.ActivityScreen
 import com.haseeb.unplug.app.AppContainer
 import com.haseeb.unplug.auth.AuthViewModel
 import com.haseeb.unplug.auth.AuthViewModelFactory
 import com.haseeb.unplug.auth.SignInScreen
 import com.haseeb.unplug.core.ui.UiState
-import com.haseeb.unplug.R
+import com.haseeb.unplug.feed.FeedScreen
+import com.haseeb.unplug.post.CreatePostScreen
+import com.haseeb.unplug.profile.ProfileScreen
+import com.haseeb.unplug.search.SearchScreen
 
 private data class Tab(val labelRes: Int, val route: Any, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 private val tabs = listOf(
@@ -79,18 +81,11 @@ fun AppNavHost(container: AppContainer, modifier: Modifier = Modifier) {
                 }
                 SignInScreen(state, vm)
             }
-            composable<HomeRoute> { Placeholder(R.string.tab_home) }
-            composable<SearchRoute> { Placeholder(R.string.tab_search) }
-            composable<PostRoute> { Placeholder(R.string.tab_post) }
-            composable<ActivityRoute> { Placeholder(R.string.tab_activity) }
-            composable<ProfileRoute> { Placeholder(R.string.tab_profile) }
+            composable<HomeRoute> { FeedScreen() }
+            composable<SearchRoute> { SearchScreen() }
+            composable<PostRoute> { CreatePostScreen() }
+            composable<ActivityRoute> { ActivityScreen() }
+            composable<ProfileRoute> { ProfileScreen() }
         }
-    }
-}
-
-@Composable
-private fun Placeholder(titleRes: Int) {
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text(stringResource(titleRes))
     }
 }
