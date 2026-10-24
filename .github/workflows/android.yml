@@ -19,6 +19,16 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Restore Firebase Android config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "GOOGLE_SERVICES_JSON is unavailable (for example, on a forked PR); skipping config restore."
+            exit 0
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" | base64 --decode > app/google-services.json
+
       - name: Run unit tests, debug build, and lint
         run: ./gradlew testDebugUnitTest assembleDebug lintDebug
 

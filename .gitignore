@@ -16,6 +16,7 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+app/google-services.json
 
 # OS/editor
 .DS_Store

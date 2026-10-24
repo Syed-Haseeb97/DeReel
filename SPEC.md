@@ -29,6 +29,9 @@ Unplug is an Android-first digital-wellbeing app intended to help users reduce c
 
 ### Media
 - Cloudinary is selected for user-uploaded images.
+- Cloudinary cloud name: `niysidnj`.
+- Unsigned upload preset: `unplug_unsigned`, fixed folder `unplug`, allowed formats `jpg`, `png`, and `webp`.
+- The requested 5 MB limit cannot be enforced by an upload preset. A client-side size check can be bypassed; enforce it on a trusted server if this becomes a production requirement.
 - Keep Firebase Storage disabled while the Firebase project remains on the Spark plan.
 - Do not upload private media without clear user intent and an appropriate access policy.
 
@@ -59,7 +62,7 @@ Unplug is an Android-first digital-wellbeing app intended to help users reduce c
 6. Place the downloaded configuration at `app/google-services.json` in the local native project and configure the Google Services Gradle plugin and Firebase SDK dependencies as required.
 7. Implement and test authentication states.
 8. Define the minimum Firestore schema and security rules, then test user isolation.
-9. Add Cloudinary image upload only after credentials and the upload access model are configured.
+9. Add Cloudinary image upload after the unsigned preset is configured; apply a client-side 5 MB check and document that it is not an abuse-resistant server limit.
 10. Build, install, and verify the app on a physical Android device; record any launch or runtime failures.
 11. Set up release signing and CI secrets without committing private signing material.
 
