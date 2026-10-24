@@ -12,7 +12,9 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.View
 import com.example.dmsonly.web.InstagramRoutes.Decision
+import org.json.JSONObject
 
 class InstagramWebViewClient(
     private val onLoadingChanged: (Boolean) -> Unit,
@@ -35,10 +37,48 @@ class InstagramWebViewClient(
             return
         }
 
-        if (InstagramRoutes.isBlocked(url) && !InstagramRoutes.isInboxUrl(view.url)) {
+        if (InstagramRoutes.isStoryUrl(url) &&
+            !InstagramRoutes.canOpenStoryFrom(storySourceUrl(view))) {
+            view.visibility = View.INVISIBLE
             view.stopLoading()
-            view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
+            view.loadUrl(InstagramRoutes.DM_INBOX)
+            return
         }
+
+        if (InstagramRoutes.isBlocked(url) && !InstagramRoutes.isInboxUrl(view.url)) {
+            view.visibility = View.INVISIBLE
+            view.stopLoading()
+            lastObservedMainFrameUrl = url
+            view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
+            return
+        }
+        lastObservedMainFrameUrl = url
+        pinDmReelInPage(view)
+    }
+
+    private var lastObservedMainFrameUrl: String? = null
+
+    private fun storySourceUrl(view: WebView): String? =
+        view.url?.takeIf(InstagramRoutes::isBlocked) ?: lastObservedMainFrameUrl ?: view.url
+
+    val isDmReelPinned: Boolean
+        get() = dmReelNavigationGuard.isDmReelPinned
+
+    fun exitPinnedReelToDm(view: WebView) {
+        val origin = dmReelNavigationGuard.exitToOriginatingDm() ?: InstagramRoutes.DM_INBOX
+        lastObservedMainFrameUrl = origin
+        view.stopLoading()
+        view.loadUrl(origin)
+    }
+
+    private fun pinDmReelInPage(view: WebView) {
+        val origin = dmReelNavigationGuard.originatingDmUrl() ?: return
+        val reel = dmReelNavigationGuard.pinnedReelUrl() ?: return
+        view.evaluateJavascript(
+            "window.__DM_ONLY_PIN_DM_REEL__ && window.__DM_ONLY_PIN_DM_REEL__(" +
+                JSONObject.quote(origin) + "," + JSONObject.quote(reel) + ")",
+            null
+        )
     }
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -47,6 +87,13 @@ class InstagramWebViewClient(
         dmReelNavigationGuard.redirectTarget(request.url.toString())?.let { returnTo ->
             view.stopLoading()
             view.loadUrl(returnTo)
+            return true
+        }
+        if (InstagramRoutes.isStoryUrl(request.url.toString()) &&
+            !InstagramRoutes.canOpenStoryFrom(storySourceUrl(view))) {
+            view.visibility = View.INVISIBLE
+            view.stopLoading()
+            view.loadUrl(InstagramRoutes.DM_INBOX)
             return true
         }
         return when (val decision = InstagramRoutes.decide(request.url)) {
@@ -64,7 +111,9 @@ class InstagramWebViewClient(
             Decision.Block -> true
             is Decision.Redirect -> {
                 if (!InstagramRoutes.isInboxUrl(view.url)) {
+                    view.visibility = View.INVISIBLE
                     view.stopLoading()
+                    lastObservedMainFrameUrl = request.url.toString()
                     view.loadUrl(decision.url)
                 }
                 true
@@ -82,11 +131,21 @@ class InstagramWebViewClient(
             view.loadUrl(returnTo)
             return
         }
-        if (InstagramRoutes.isBlocked(url) && !InstagramRoutes.isInboxUrl(view.url)) {
+        if (InstagramRoutes.isStoryUrl(url) &&
+            !InstagramRoutes.canOpenStoryFrom(storySourceUrl(view))) {
+            view.visibility = View.INVISIBLE
             view.stopLoading()
+            view.loadUrl(InstagramRoutes.DM_INBOX)
+            return
+        }
+        if (InstagramRoutes.isBlocked(url) && !InstagramRoutes.isInboxUrl(view.url)) {
+            view.visibility = View.INVISIBLE
+            view.stopLoading()
+            lastObservedMainFrameUrl = url
             view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
             return
         }
+        lastObservedMainFrameUrl = url
         super.doUpdateVisitedHistory(view, url, isReload)
     }
 
@@ -103,19 +162,40 @@ class InstagramWebViewClient(
             view.loadUrl(returnTo)
             return
         }
-        if (InstagramRoutes.isBlocked(url)) {
+        if (InstagramRoutes.isStoryUrl(url) &&
+            !InstagramRoutes.canOpenStoryFrom(storySourceUrl(view))) {
+            view.visibility = View.INVISIBLE
             view.stopLoading()
+            view.loadUrl(InstagramRoutes.DM_INBOX)
+            return
+        }
+        if (InstagramRoutes.isBlocked(url)) {
+            view.visibility = View.INVISIBLE
+            view.stopLoading()
+            lastObservedMainFrameUrl = url
             view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
             return
         }
+        lastObservedMainFrameUrl = url
+        pinDmReelInPage(view)
         onLoadingChanged(true)
         super.onPageStarted(view, url, favicon)
     }
 
     override fun onPageFinished(view: WebView, url: String?) {
+        if (InstagramRoutes.isBlocked(url) ||
+            (InstagramRoutes.isStoryUrl(url) &&
+                !InstagramRoutes.canOpenStoryFrom(storySourceUrl(view)))) {
+            view.visibility = View.INVISIBLE
+            view.stopLoading()
+            view.loadUrl(InstagramRoutes.DM_INBOX)
+            return
+        }
         if (runCatching { InstagramRoutes.isInstagramHost(Uri.parse(url ?: "")) }.getOrDefault(false)) {
             InstagramUiShield.install(view)
+            pinDmReelInPage(view)
         }
+        view.visibility = View.VISIBLE
         onLoadingChanged(false)
         onMainFrameRecovered()
         super.onPageFinished(view, url)

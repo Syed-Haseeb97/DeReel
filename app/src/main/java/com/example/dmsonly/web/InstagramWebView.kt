@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.os.Bundle
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebStorage
@@ -69,6 +72,7 @@ fun InstagramWebView(
             modifier = modifier,
             factory = { context ->
                 WebView(context).apply {
+                    visibility = View.INVISIBLE
                     setBackgroundColor(Color.TRANSPARENT)
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -112,6 +116,33 @@ fun InstagramWebView(
                     )
                     webViewClient = client
                     webChromeClient = chromeClient
+
+                    val reelSwipeDetector = DmReelSwipeDetector(
+                        ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+                    )
+                    setOnTouchListener { _, event ->
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN -> {
+                                reelSwipeDetector.start(event.x, event.y, client.isDmReelPinned)
+                                false
+                            }
+                            MotionEvent.ACTION_MOVE -> {
+                                if (reelSwipeDetector.consumeVerticalMove(
+                                        event.x,
+                                        event.y,
+                                        client.isDmReelPinned
+                                    )) {
+                                    client.exitPinnedReelToDm(this)
+                                    true
+                                } else false
+                            }
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                reelSwipeDetector.reset()
+                                false
+                            }
+                            else -> false
+                        }
+                    }
 
                     if (WebViewFeature.isFeatureSupported(WebViewFeature.NAVIGATION_LISTENER)) {
                         runCatching {

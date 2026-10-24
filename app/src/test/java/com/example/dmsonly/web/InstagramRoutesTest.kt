@@ -20,6 +20,8 @@ class InstagramRoutesTest {
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/?source=stories-back"))
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/feed/"))
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/feed/timeline/"))
+        assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/home/"))
+        assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/timeline/"))
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/%66eed/"))
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/reels/"))
         assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/reels/audio/123/"))
@@ -71,6 +73,16 @@ class InstagramRoutesTest {
     fun storiesAndIndividualReelsRemainAddressable() {
         assertFalse(InstagramRoutes.isBlocked("https://www.instagram.com/stories/user/123/"))
         assertFalse(InstagramRoutes.isBlocked("https://www.instagram.com/reel/shortcode/"))
+    }
+
+    @Test
+    fun storyCanOpenFromProfileOrDmButNotHomeFeed() {
+        val story = "https://www.instagram.com/stories/person/123/"
+        assertTrue(InstagramRoutes.isStoryUrl(story))
+        assertTrue(InstagramRoutes.canOpenStoryFrom("https://www.instagram.com/person/"))
+        assertTrue(InstagramRoutes.canOpenStoryFrom(InstagramRoutes.DM_INBOX))
+        assertFalse(InstagramRoutes.canOpenStoryFrom("https://www.instagram.com/"))
+        assertFalse(InstagramRoutes.canOpenStoryFrom("https://www.instagram.com/feed/"))
     }
 
     @Test

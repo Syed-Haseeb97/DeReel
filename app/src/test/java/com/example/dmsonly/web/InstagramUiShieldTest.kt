@@ -51,10 +51,24 @@ class InstagramUiShieldTest {
         assertTrue(script.contains("function isIndividualReelPath(path)"))
         assertTrue(script.contains("function sameIndividualReel(raw, reference)"))
         assertTrue(script.contains("!sameIndividualReel(target.href, lastDmReelUrl)"))
-        assertTrue(script.contains("function returnToDmReel()"))
+        assertTrue(script.contains("function returnToDmConversation()"))
+        assertTrue(script.contains("window.__DM_ONLY_PIN_DM_REEL__"))
+        assertTrue(script.contains("dmReelOriginUrl || INBOX_URL"))
         assertTrue(script.contains("dmReelTouchStart"))
         assertTrue(script.contains("event.preventDefault()"))
+        assertTrue(script.contains("window.addEventListener(\"wheel\""))
+        assertTrue(script.contains("returnToDmConversation();"))
         assertTrue(script.contains("passive: false"))
+    }
+
+    @Test
+    fun homeFeedIsBlankedAndHomeLaunchedStoriesAreRedirectedBeforeShowing() {
+        val script = InstagramUiShield.script
+        assertTrue(script.contains("html[data-dms-only-home=\\\"true\\\"] body"))
+        assertTrue(script.contains("overflow: hidden !important"))
+        assertTrue(script.contains("isStoryPath(target.pathname) && isBlockedPath(lastRoutePath)"))
+        assertTrue(script.contains("root.setAttribute(\"data-dms-only-home\", \"true\")"))
+        assertTrue(script.contains("goInbox();"))
     }
 
     @Test

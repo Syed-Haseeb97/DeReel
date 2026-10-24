@@ -10,6 +10,20 @@ internal class DmReelNavigationGuard {
     private var lastObservedUrl: String? = null
     private var dmReelContextActive = false
     private var lastDmReelUrl: String? = null
+    private var dmOriginUrl: String? = null
+
+    val isDmReelPinned: Boolean
+        get() = dmReelContextActive && lastDmReelUrl != null
+
+    fun pinnedReelUrl(): String? = lastDmReelUrl.takeIf { isDmReelPinned }
+    fun originatingDmUrl(): String? = dmOriginUrl.takeIf { isDmReelPinned }
+
+    fun exitToOriginatingDm(): String? {
+        val origin = originatingDmUrl() ?: return null
+        clearContext()
+        lastObservedUrl = origin
+        return origin
+    }
 
     fun restoreFromHistory(urls: List<String>, currentIndex: Int) {
         if (currentIndex !in urls.indices || !isIndividualReelPath(pathOf(urls[currentIndex]))) return
@@ -19,6 +33,7 @@ internal class DmReelNavigationGuard {
             val previousPath = pathOf(urls[index]) ?: return
             if (isDirectPath(previousPath)) {
                 dmReelContextActive = true
+                dmOriginUrl = urls[index]
                 lastDmReelUrl = urls[currentIndex]
                 lastObservedUrl = urls[currentIndex]
                 return
@@ -28,8 +43,8 @@ internal class DmReelNavigationGuard {
     }
 
     /**
-     * Returns a safe destination when a navigation attempts to leave a
-     * DM-originated individual Reel for Home or general Reels navigation.
+     * Returns the originating DM when navigation attempts to leave a
+     * DM-originated Reel or enter a different Reel.
      *
      * Callers may invoke this from multiple WebView navigation callbacks, so
      * blocked transitions deliberately do not replace lastObservedUrl.
@@ -49,6 +64,7 @@ internal class DmReelNavigationGuard {
         if (isIndividualReelPath(targetPath)) {
             if (isDirectPath(previousPath)) {
                 dmReelContextActive = true
+                dmOriginUrl = lastObservedUrl
                 lastDmReelUrl = target
             }
             if (!dmReelContextActive) {
@@ -56,7 +72,7 @@ internal class DmReelNavigationGuard {
                 return InstagramRoutes.DM_INBOX
             }
             if (!sameIndividualReel(target, lastDmReelUrl)) {
-                return lastDmReelUrl ?: InstagramRoutes.DM_INBOX
+                return dmOriginUrl ?: InstagramRoutes.DM_INBOX
             }
             lastDmReelUrl = target
             lastObservedUrl = target
@@ -65,7 +81,7 @@ internal class DmReelNavigationGuard {
 
         if (isFeedEscapePath(targetPath)) {
             if (dmReelContextActive) {
-                return lastDmReelUrl ?: InstagramRoutes.DM_INBOX
+                return dmOriginUrl ?: InstagramRoutes.DM_INBOX
             }
             // The native route policy handles blocked destinations.
             lastObservedUrl = target
@@ -80,6 +96,7 @@ internal class DmReelNavigationGuard {
     private fun clearContext() {
         dmReelContextActive = false
         lastDmReelUrl = null
+        dmOriginUrl = null
     }
 
     private fun pathOf(url: String?): String? =

@@ -10,7 +10,7 @@ object InstagramRoutes {
     private const val WWW_INSTAGRAM_HOST = "www.instagram.com"
 
     val FEED_HOSTS = setOf(INSTAGRAM_HOST, WWW_INSTAGRAM_HOST)
-    val BLOCKED_FIRST_SEGMENTS = setOf("feed", "reels", "p", "tv")
+    val BLOCKED_FIRST_SEGMENTS = setOf("feed", "home", "timeline", "reels", "p", "tv")
 
     fun isInstagramHost(uri: Uri): Boolean = isInstagramHostName(uri.host)
     private fun isInstagramHostName(host: String?): Boolean {
@@ -23,6 +23,18 @@ object InstagramRoutes {
     fun isInboxUrl(raw: String?): Boolean = parseJavaUri(raw)?.let { uri ->
         isInstagramHostName(uri.host) && normalizePath(uri.path) == "/direct/inbox"
     } == true
+
+    fun isStoryUrl(raw: String?): Boolean = parseJavaUri(raw)?.let { uri ->
+        isInstagramHostName(uri.host) && isStoryPath(uri.path)
+    } == true
+
+    /** Home-launched Stories are rejected because their underlying page is a blocked feed. */
+    fun canOpenStoryFrom(sourceUrl: String?): Boolean = !isBlocked(sourceUrl)
+
+    fun isStoryPath(path: String?): Boolean {
+        val normalized = normalizePath(path).lowercase()
+        return normalized == "/stories" || normalized.startsWith("/stories/")
+    }
 
     fun isAuthFlowUrl(raw: String?): Boolean = parseJavaUri(raw)?.let { uri ->
         isInstagramHostName(uri.host) && isAuthenticationRoute(normalizePath(uri.path))

@@ -1,7 +1,9 @@
 package com.example.dmsonly.web
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DmReelNavigationGuardTest {
@@ -13,16 +15,13 @@ class DmReelNavigationGuardTest {
         assertNull(guard.redirectTarget(InstagramRoutes.DM_INBOX))
         assertNull(guard.redirectTarget("https://www.instagram.com/reel/shared/"))
         assertNull(guard.redirectTarget("https://www.instagram.com/reel/shared/?igsh=abc"))
+        assertEquals(InstagramRoutes.DM_INBOX, guard.redirectTarget("https://www.instagram.com/reel/next/"))
         assertEquals(
-            "https://www.instagram.com/reel/shared/?igsh=abc",
-            guard.redirectTarget("https://www.instagram.com/reel/next/")
-        )
-        assertEquals(
-            "https://www.instagram.com/reel/shared/?igsh=abc",
+            InstagramRoutes.DM_INBOX,
             guard.redirectTarget("https://www.instagram.com/reels/")
         )
         assertEquals(
-            "https://www.instagram.com/reel/shared/?igsh=abc",
+            InstagramRoutes.DM_INBOX,
             guard.redirectTarget("https://www.instagram.com/reels/audio/123/")
         )
     }
@@ -41,8 +40,8 @@ class DmReelNavigationGuardTest {
             guard.redirectTarget(InstagramRoutes.DM_INBOX)
             guard.redirectTarget("https://www.instagram.com/reel/shared/")
             assertEquals(
-                "Escape route should return to last DM Reel: $url",
-                "https://www.instagram.com/reel/shared/",
+                "Escape route should return to the originating DM: $url",
+                InstagramRoutes.DM_INBOX,
                 guard.redirectTarget(url)
             )
         }
@@ -95,13 +94,31 @@ class DmReelNavigationGuardTest {
 
         guard.restoreFromHistory(history, currentIndex = 1)
         assertEquals(
-            "https://www.instagram.com/reel/shared/",
+            InstagramRoutes.DM_INBOX,
             guard.redirectTarget("https://www.instagram.com/reels/")
         )
         assertEquals(
-            "https://www.instagram.com/reel/shared/",
+            InstagramRoutes.DM_INBOX,
             guard.redirectTarget("https://www.instagram.com/reel/next/")
         )
+    }
+
+    @Test
+    fun verticalEscapeFailsClosedToOriginAndResetsForTheNextSharedReel() {
+        val guard = DmReelNavigationGuard()
+        val firstConversation = "https://www.instagram.com/direct/t/42/"
+        val secondConversation = "https://www.instagram.com/direct/t/99/"
+
+        guard.redirectTarget(firstConversation)
+        guard.redirectTarget("https://www.instagram.com/reel/shared/")
+        assertTrue(guard.isDmReelPinned)
+        assertEquals(firstConversation, guard.exitToOriginatingDm())
+        assertFalse(guard.isDmReelPinned)
+
+        guard.redirectTarget(secondConversation)
+        guard.redirectTarget("https://www.instagram.com/reel/another-shared/")
+        assertEquals(secondConversation, guard.originatingDmUrl())
+        assertEquals(secondConversation, guard.redirectTarget("https://www.instagram.com/reels/"))
     }
 
     @Test
