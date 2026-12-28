@@ -22,6 +22,7 @@ class InstagramWebViewClient(
     private val onMainFrameRecovered: () -> Unit,
     private val onRendererGone: () -> Unit,
     private val onCurrentUrlChanged: (String?) -> Unit = {},
+    private val onStoryClosedToHome: () -> Unit = {},
 ) : WebViewClient() {
     private val dmReelNavigationGuard = DmReelNavigationGuard()
 
@@ -49,7 +50,9 @@ class InstagramWebViewClient(
         if (InstagramRoutes.isBlocked(url)) {
             view.visibility = View.INVISIBLE
             view.stopLoading()
+            val cameFromStory = InstagramRoutes.isStoryUrl(lastObservedMainFrameUrl)
             lastObservedMainFrameUrl = url
+            if (cameFromStory) onStoryClosedToHome()
             view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
             return
         }
@@ -125,7 +128,10 @@ class InstagramWebViewClient(
             is Decision.Redirect -> {
                 view.visibility = View.INVISIBLE
                 view.stopLoading()
+                val cameFromStory = InstagramRoutes.isStoryUrl(view.url) ||
+                    InstagramRoutes.isStoryUrl(lastObservedMainFrameUrl)
                 lastObservedMainFrameUrl = request.url.toString()
+                if (cameFromStory) onStoryClosedToHome()
                 view.loadUrl(decision.url)
                 true
             }
@@ -152,7 +158,9 @@ class InstagramWebViewClient(
         if (InstagramRoutes.isBlocked(url)) {
             view.visibility = View.INVISIBLE
             view.stopLoading()
+            val cameFromStory = InstagramRoutes.isStoryUrl(lastObservedMainFrameUrl)
             lastObservedMainFrameUrl = url
+            if (cameFromStory) onStoryClosedToHome()
             view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
             return
         }
@@ -184,7 +192,9 @@ class InstagramWebViewClient(
         if (InstagramRoutes.isBlocked(url)) {
             view.visibility = View.INVISIBLE
             view.stopLoading()
+            val cameFromStory = InstagramRoutes.isStoryUrl(lastObservedMainFrameUrl)
             lastObservedMainFrameUrl = url
+            if (cameFromStory) onStoryClosedToHome()
             view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
             return
         }

@@ -185,6 +185,25 @@ object InstagramRoutes {
         DeReelTab.PROFILE -> sanitizeProfileUrl(ownProfileUrl) ?: PROFILE_FALLBACK_URL
     }
 
+    /**
+     * Returns true when [raw] is a top-level destination whose Back action
+     * should return directly to DeReel's native Home screen rather than
+     * cycling through previously visited tabs.
+     */
+    fun isTopLevelSectionUrl(raw: String?, ownProfileUrl: String? = null): Boolean {
+        val uri = parseJavaUri(raw) ?: return false
+        if (!isInstagramHostName(uri.host)) return false
+        val path = normalizePath(uri.path).lowercase()
+        if (isAuthenticationRoute(path)) return false
+        if (path == "/direct/inbox" || path == "/explore" || path == "/explore/search") return true
+        if (path == "/notifications" || path == "/accounts/activity" || path == "/accounts/edit") return true
+        val ownPath = ownProfileUrl?.let { sanitizeProfileUrl(it) }
+            ?.let { parseJavaUri(it)?.path }
+            ?.let { normalizePath(it).lowercase() }
+        if (ownPath != null && path == ownPath) return true
+        return false
+    }
+
     private fun decodeSegment(segment: String): String =
         runCatching { URI("/$segment").path.removePrefix("/").substringBefore("/") }
             .getOrDefault(segment)

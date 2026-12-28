@@ -1,9 +1,16 @@
 package com.example.dmsonly.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,17 +20,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,19 +45,44 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.dmsonly.R
+import com.example.dmsonly.web.StoryTrayItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+
+private object StoryAvatarCache {
+    private val cache = object : LruCache<String, Bitmap>(40) {}
+
+    fun get(url: String): Bitmap? = cache.get(url)
+
+    fun put(url: String, bitmap: Bitmap) {
+        cache.put(url, bitmap)
+    }
+}
 
 /**
- * Minimal, modern Home canvas where the DeReel brand header lives.
- * Intentionally kept clean and empty until dashboard widgets are chosen.
+ * Minimal, modern Home canvas featuring the DeReel brand header and a
+ * distraction-free native Stories tray fetched from the logged-in session.
+ * The Home feed itself is never loaded.
  */
 @Composable
 fun DeReelHomeScreen(
+    stories: List<StoryTrayItem>,
+    isLoggedIn: Boolean,
+    onStoryClick: (StoryTrayItem) -> Unit,
+    onRefreshStories: () -> Unit,
     onRefreshSession: () -> Unit,
     onClearSession: () -> Unit,
     modifier: Modifier = Modifier,
@@ -131,12 +169,189 @@ fun DeReelHomeScreen(
                 }
             }
 
-            // Intentionally clean empty space awaiting the Home dashboard.
+            if (isLoggedIn) {
+                StoriesSection(
+                    stories = stories,
+                    onStoryClick = onStoryClick,
+                    onRefreshStories = onRefreshStories,
+                )
+            }
+
+            // Intentionally clean empty space awaiting future Home dashboard widgets.
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
             )
         }
+    }
+}
+
+@Composable
+private fun StoriesSection(
+    stories: List<StoryTrayItem>,
+    onStoryClick: (StoryTrayItem) -> Unit,
+    onRefreshStories: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Stories",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.2.sp,
+            )
+            IconButton(
+                onClick = onRefreshStories,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Refresh stories",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        if (stories.isEmpty()) {
+            Text(
+                text = "No stories available right now.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            )
+        } else {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(stories, key = { it.username }) { item ->
+                    StoryBubble(item = item, onClick = { onStoryClick(item) })
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun StoryBubble(
+    item: StoryTrayItem,
+    onClick: () -> Unit,
+) {
+    val bgColor = MaterialTheme.colorScheme.background
+    val ringBrush = when {
+        item.hasUnseen && item.isCloseFriends -> Brush.linearGradient(
+            listOf(Color(0xFF22C55E), Color(0xFF4ADE80), Color(0xFF16A34A))
+        )
+        item.hasUnseen -> Brush.linearGradient(
+            listOf(Color(0xFFFCAF45), Color(0xFFE1306C), Color(0xFF833AB4))
+        )
+        else -> Brush.linearGradient(
+            listOf(
+                MaterialTheme.colorScheme.outlineVariant,
+                MaterialTheme.colorScheme.outlineVariant,
+            )
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .width(74.dp)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .clip(CircleShape)
+                .border(
+                    width = if (item.hasUnseen) 2.5.dp else 1.25.dp,
+                    brush = ringBrush,
+                    shape = CircleShape,
+                )
+                .padding(4.dp)
+                .clip(CircleShape)
+                .background(bgColor)
+                .padding(1.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+        ) {
+            StoryAvatarImage(
+                url = item.avatarUrl,
+                username = item.username,
+            )
+        }
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+            text = item.username,
+            color = if (item.hasUnseen) {
+                MaterialTheme.colorScheme.onBackground
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun StoryAvatarImage(
+    url: String,
+    username: String,
+) {
+    var bitmap by remember(url) {
+        mutableStateOf(if (url.isNotBlank()) StoryAvatarCache.get(url) else null)
+    }
+
+    LaunchedEffect(url) {
+        if (url.isBlank() || bitmap != null) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                    instanceFollowRedirects = true
+                }
+                connection.inputStream.use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                }?.also { decoded ->
+                    StoryAvatarCache.put(url, decoded)
+                }
+            }.getOrNull()
+        }
+        if (loaded != null) bitmap = loaded
+    }
+
+    val loadedBitmap = bitmap
+    if (loadedBitmap != null) {
+        Image(
+            bitmap = loadedBitmap.asImageBitmap(),
+            contentDescription = "$username story",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        Text(
+            text = username.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }

@@ -44,6 +44,8 @@ fun InstagramWebView(
     onRecovered: () -> Unit,
     onCurrentUrlChanged: (String?) -> Unit = {},
     onProfileUrlDiscovered: (String) -> Unit = {},
+    onStoriesUpdated: (List<StoryTrayItem>) -> Unit = {},
+    onStoryClosedToHome: () -> Unit = {},
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     var generation by remember { mutableIntStateOf(0) }
@@ -53,6 +55,8 @@ fun InstagramWebView(
     val latestOnRecovered by rememberUpdatedState(onRecovered)
     val latestOnCurrentUrlChanged by rememberUpdatedState(onCurrentUrlChanged)
     val latestOnProfileUrlDiscovered by rememberUpdatedState(onProfileUrlDiscovered)
+    val latestOnStoriesUpdated by rememberUpdatedState(onStoriesUpdated)
+    val latestOnStoryClosedToHome by rememberUpdatedState(onStoryClosedToHome)
 
     val chromeClient = remember {
         InstagramWebChromeClient { latestOnLoading(it < 100) }
@@ -120,6 +124,7 @@ fun InstagramWebView(
                             generation++
                         },
                         onCurrentUrlChanged = latestOnCurrentUrlChanged,
+                        onStoryClosedToHome = latestOnStoryClosedToHome,
                     )
                     webViewClient = client
                     webChromeClient = chromeClient
@@ -131,7 +136,11 @@ fun InstagramWebView(
                                 InstagramRoutes.sanitizeProfileUrl(rawUrl)?.let { sanitized ->
                                     latestOnProfileUrlDiscovered(sanitized)
                                 }
-                            }
+                            },
+                            onStoriesJson = { rawJson ->
+                                val parsed = StoryTrayParser.parse(rawJson)
+                                latestOnStoriesUpdated(parsed)
+                            },
                         ),
                         "DeReelGuard"
                     )
@@ -228,6 +237,7 @@ private class DmReelGuardJavascriptBridge(
     private val webView: WebView,
     private val client: InstagramWebViewClient,
     private val onProfileUrl: (String) -> Unit,
+    private val onStoriesJson: (String) -> Unit,
 ) {
     @JavascriptInterface
     fun pin(originUrl: String, reelUrl: String) {
@@ -244,6 +254,11 @@ private class DmReelGuardJavascriptBridge(
     @JavascriptInterface
     fun reportProfileUrl(url: String) {
         webView.post { onProfileUrl(url) }
+    }
+
+    @JavascriptInterface
+    fun reportStories(json: String) {
+        webView.post { onStoriesJson(json) }
     }
 }
 

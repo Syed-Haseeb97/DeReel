@@ -6,6 +6,10 @@ Custom Instagram-style distraction-free bottom bar, section-level Reels/feed shi
 
 ## Completed
 
+- **Native Stories tray & Back-to-Home navigation**:
+  - Added `StoryTrayModels.kt` (`StoryTrayItem`, `StoryTrayParser`), native horizontal Stories row on `DeReelHomeScreen` (unseen sunset rings, Close Friends green rings, seen gray rings, cached HTTPS avatars + initials fallback, refresh button), and session-scoped `fetchStoriesTray()` in `InstagramUiShield.kt` (`api/v1/feed/reels_tray/`, never loads `/`).
+  - Added `InstagramRoutes.isTopLevelSectionUrl()` and `onStoryClosedToHome` so pressing Back from any top-level section (DM inbox, Search, Activity, own Profile) or closing a Story opened from Home jumps straight to Home.
+  - Added `StoryTrayParserTest` and top-level Back tests (47/47 unit tests passing, 0 lint errors).
 - **Inline DM Reel overlay lock & Home badge fix**:
   - Live device testing caught that opening a Reel from a DM thread keeps the URL at `/direct/t/<id>/` while mounting a 15-video vertical scroller directly over the chat. Added `lockInlineDmReelScrollers()` in `InstagramUiShield.kt` to lock that scroller to Reel #0 only (`overflow: hidden`, `touch-action: none`, `scrollTop = 0`, slides `#1..N` hidden and videos paused, plus capture-phase `touchmove`/`wheel`/`scroll` blocking) without affecting normal DM chat history.
   - Updated `DeReelHomeScreen.kt` to render the real `ic_launcher_background` + `ic_launcher_foreground` adaptive icon drawables so the Home screen badge matches the launcher icon.

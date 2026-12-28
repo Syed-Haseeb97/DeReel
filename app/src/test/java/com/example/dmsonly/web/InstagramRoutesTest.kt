@@ -192,4 +192,17 @@ class InstagramRoutesTest {
             DeReelTab.entries
         )
     }
+
+    @Test
+    fun topLevelSectionUrlsJumpDirectlyBackToHome() {
+        val ownProfile = "https://www.instagram.com/syed424893/"
+        assertTrue(InstagramRoutes.isTopLevelSectionUrl("https://www.instagram.com/direct/inbox/", ownProfile))
+        assertTrue(InstagramRoutes.isTopLevelSectionUrl("https://www.instagram.com/explore/search/", ownProfile))
+        assertTrue(InstagramRoutes.isTopLevelSectionUrl("https://www.instagram.com/notifications/", ownProfile))
+        assertTrue(InstagramRoutes.isTopLevelSectionUrl("https://www.instagram.com/accounts/activity/", ownProfile))
+        assertTrue(InstagramRoutes.isTopLevelSectionUrl(ownProfile, ownProfile))
+        assertFalse(InstagramRoutes.isTopLevelSectionUrl("https://www.instagram.com/direct/t/42/", ownProfile))
+        assertFalse(InstagramRoutes.isTopLevelSectionUrl("https://www.instagram.com/someone_else/", ownProfile))
+        assertFalse(InstagramRoutes.isTopLevelSectionUrl("https://www.instagram.com/accounts/login/", ownProfile))
+    }
 }

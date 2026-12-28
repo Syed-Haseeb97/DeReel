@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +45,7 @@ import com.example.dmsonly.web.InstagramBackNavigation
 import com.example.dmsonly.web.InstagramLanguagePreferences
 import com.example.dmsonly.web.InstagramRoutes
 import com.example.dmsonly.web.InstagramWebView
+import com.example.dmsonly.web.StoryTrayItem
 import com.example.dmsonly.web.clearInstagramSession
 
 private const val WEBVIEW_STATE_KEY = "webview_state"
@@ -126,18 +128,37 @@ private fun DeReelApp(
     var currentUrl by rememberSaveable { mutableStateOf<String?>(InstagramRoutes.DM_INBOX) }
     var ownProfileUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var showHome by rememberSaveable { mutableStateOf(false) }
+    var storyOpenedFromHome by rememberSaveable { mutableStateOf(false) }
+    var stories by remember { mutableStateOf<List<StoryTrayItem>>(emptyList()) }
 
     val isAuthScreen = InstagramRoutes.isAuthFlowUrl(currentUrl)
     val selectedTab = if (showHome) DeReelTab.HOME else InstagramRoutes.tabForUrl(currentUrl, ownProfileUrl)
 
+    LaunchedEffect(showHome) {
+        if (showHome && !isAuthScreen) {
+            webView?.evaluateJavascript(
+                "window.__DM_ONLY_FETCH_STORIES__ && window.__DM_ONLY_FETCH_STORIES__(false)",
+                null
+            )
+        }
+    }
+
     SideEffect {
         onRegisterBackHandler {
             if (showHome) return@onRegisterBackHandler false
-            val wv = webView ?: return@onRegisterBackHandler false
+            val wv = webView ?: run {
+                showHome = true
+                return@onRegisterBackHandler true
+            }
             if (isAuthScreen) {
                 return@onRegisterBackHandler InstagramBackNavigation.goBack(wv)
             }
-            if (InstagramRoutes.isInboxUrl(wv.url)) {
+            if (storyOpenedFromHome && InstagramRoutes.isStoryUrl(wv.url)) {
+                storyOpenedFromHome = false
+                showHome = true
+                return@onRegisterBackHandler true
+            }
+            if (InstagramRoutes.isTopLevelSectionUrl(wv.url, ownProfileUrl)) {
                 showHome = true
                 return@onRegisterBackHandler true
             }
@@ -157,6 +178,7 @@ private fun DeReelApp(
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
                         errorMessage = null
+                        storyOpenedFromHome = false
                         if (tab == DeReelTab.HOME) {
                             showHome = true
                             return@DeReelBottomBar
@@ -203,10 +225,24 @@ private fun DeReelApp(
                     onError = { errorMessage = it },
                     onRecovered = { errorMessage = null },
                     onCurrentUrlChanged = { url ->
-                        if (!url.isNullOrBlank()) currentUrl = url
+                        if (!url.isNullOrBlank()) {
+                            currentUrl = url
+                            if (!InstagramRoutes.isStoryUrl(url)) {
+                                storyOpenedFromHome = false
+                            }
+                        }
                     },
                     onProfileUrlDiscovered = { profileUrl ->
                         ownProfileUrl = profileUrl
+                    },
+                    onStoriesUpdated = { parsed ->
+                        stories = parsed
+                    },
+                    onStoryClosedToHome = {
+                        if (storyOpenedFromHome) {
+                            storyOpenedFromHome = false
+                            showHome = true
+                        }
                     },
                 )
 
@@ -236,6 +272,24 @@ private fun DeReelApp(
 
             if (showHome) {
                 DeReelHomeScreen(
+                    stories = stories,
+                    isLoggedIn = !isAuthScreen,
+                    onStoryClick = { item ->
+                        errorMessage = null
+                        storyOpenedFromHome = true
+                        showHome = false
+                        currentUrl = item.storyUrl
+                        webView?.let { wv ->
+                            wv.stopLoading()
+                            wv.loadUrl(item.storyUrl, InstagramLanguagePreferences.requestHeaders)
+                        }
+                    },
+                    onRefreshStories = {
+                        webView?.evaluateJavascript(
+                            "window.__DM_ONLY_FETCH_STORIES__ && window.__DM_ONLY_FETCH_STORIES__(true)",
+                            null
+                        )
+                    },
                     onRefreshSession = {
                         errorMessage = null
                         reloadToken++
@@ -265,6 +319,8 @@ private fun DeReelApp(
                     onClick = {
                         showClearDialog = false
                         showHome = false
+                        storyOpenedFromHome = false
+                        stories = emptyList()
                         ownProfileUrl = null
                         currentUrl = InstagramRoutes.DM_INBOX
                         clearInstagramSession(webView) {

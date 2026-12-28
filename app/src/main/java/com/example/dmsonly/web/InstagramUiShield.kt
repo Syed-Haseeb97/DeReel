@@ -102,6 +102,8 @@ object InstagramUiShield {
   var lastDmReelUrl = null;
   var dmReelOriginUrl = null;
   var reportedProfileUrl = null;
+  var lastStoriesFetchAt = 0;
+  var storiesFetchInFlight = false;
 
   try {
     var referrer = new URL(document.referrer);
@@ -377,6 +379,61 @@ object InstagramUiShield {
       }
     });
   }
+
+  function isAuthPath(path) {
+    var normalized = normalizedPath(path).toLowerCase();
+    return normalized === "/accounts/login" || normalized.indexOf("/accounts/login/") === 0 ||
+      normalized === "/challenge" || normalized.indexOf("/challenge/") === 0 ||
+      normalized === "/checkpoint" || normalized.indexOf("/checkpoint/") === 0 ||
+      normalized === "/oauth" || normalized.indexOf("/oauth/") === 0 ||
+      normalized === "/consent" || normalized.indexOf("/consent/") === 0;
+  }
+
+  function fetchStoriesTray(force) {
+    if (!window.DeReelGuard || typeof window.DeReelGuard.reportStories !== "function") return;
+    if (isAuthPath(location.pathname)) return;
+    if (storiesFetchInFlight) return;
+    var now = Date.now();
+    if (!force && lastStoriesFetchAt > 0 && now - lastStoriesFetchAt < 15000) return;
+    storiesFetchInFlight = true;
+    lastStoriesFetchAt = now;
+
+    fetch("https://www.instagram.com/api/v1/feed/reels_tray/", {
+      method: "GET",
+      credentials: "include",
+      headers: {
+        "X-IG-App-ID": "936619743392459",
+        "X-Requested-With": "XMLHttpRequest"
+      }
+    }).then(function (resp) {
+      if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : 0));
+      return resp.json();
+    }).then(function (data) {
+      var tray = data && Array.isArray(data.tray) ? data.tray : [];
+      var out = [];
+      for (var i = 0; i < tray.length && out.length < 25; i++) {
+        var entry = tray[i];
+        var user = entry && entry.user;
+        if (!user || !user.username) continue;
+        var latest = Number(entry.latest_reel_media || 0);
+        var seen = Number(entry.seen || 0);
+        out.push({
+          username: String(user.username),
+          fullName: String(user.full_name || user.username),
+          avatarUrl: String(user.profile_pic_url || ""),
+          hasUnseen: latest > seen,
+          isCloseFriends: Boolean(entry.has_besties_media)
+        });
+      }
+      window.DeReelGuard.reportStories(JSON.stringify(out));
+    }).catch(function () {
+      // Leave previous tray intact on transient network failure.
+    }).finally(function () {
+      storiesFetchInFlight = false;
+    });
+  }
+
+  window.__DM_ONLY_FETCH_STORIES__ = fetchStoriesTray;
 
   function applySearchContentFilter() {
     var root = document.documentElement;
@@ -808,6 +865,7 @@ object InstagramUiShield {
   window.__DM_ONLY_SHIELD__ = true;
 
   applyShield();
+  setTimeout(function () { fetchStoriesTray(false); }, 600);
 })();
 """
 }
