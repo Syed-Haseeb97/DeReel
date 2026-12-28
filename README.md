@@ -7,9 +7,9 @@ Instagram sign-in happens directly inside the WebView; DeReel does not store cre
 ## Features
 
 - **Distraction-free bottom bar** (`Home · Search · DMs · Activity · Profile`):
-  - **Home** — Native Compose screen showing the DeReel brand header (with `Refresh` and `Clear Instagram session` menu) and a **native Stories tray** fetched directly from the logged-in WebView session (`/api/v1/feed/reels_tray/`), never loading `instagram.com/`. Unseen gradient rings, green Close Friends rings, muted seen rings, cached avatars with initials fallback, and a refresh button.
+  - **Home** — Default landing screen (when signed in). Native Compose screen showing the DeReel brand header (with `Refresh` and `Clear Instagram session` menu) and a **native Stories tray** fetched directly from the logged-in WebView session (`/api/v1/feed/reels_tray/`), never loading `instagram.com/`. Unseen gradient rings, green Close Friends rings, muted seen rings, cached avatars with initials fallback, and a refresh button.
   - **Search** — People search (`/explore/search/`) with post/Reels/video cards stripped out.
-  - **DMs** — Centered direct messages inbox (`/direct/inbox/`), default landing screen.
+  - **DMs** — Centered direct messages inbox (`/direct/inbox/`).
   - **Activity** — Notifications (`/notifications/` and `/accounts/activity/`).
   - **Profile** — Dynamically discovered own profile (`/accounts/edit/` fallback) with the Reels tab and media grids hidden.
   - Automatically hidden on login/challenge/checkpoint screens.

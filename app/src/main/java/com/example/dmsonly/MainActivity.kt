@@ -139,7 +139,7 @@ private fun DeReelApp(
     var webView by remember { mutableStateOf<WebView?>(null) }
     var currentUrl by rememberSaveable { mutableStateOf<String?>(InstagramRoutes.DM_INBOX) }
     var ownProfileUrl by rememberSaveable { mutableStateOf<String?>(null) }
-    var showHome by rememberSaveable { mutableStateOf(false) }
+    var showHome by rememberSaveable { mutableStateOf(true) }
     var storyOpenedFromHome by rememberSaveable { mutableStateOf(false) }
     var stories by remember { mutableStateOf<List<StoryTrayItem>>(emptyList()) }
     var updateState by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
@@ -154,10 +154,11 @@ private fun DeReelApp(
     }
 
     val isAuthScreen = InstagramRoutes.isAuthFlowUrl(currentUrl)
-    val selectedTab = if (showHome) DeReelTab.HOME else InstagramRoutes.tabForUrl(currentUrl, ownProfileUrl)
+    val isHomeVisible = showHome && !isAuthScreen
+    val selectedTab = if (isHomeVisible) DeReelTab.HOME else InstagramRoutes.tabForUrl(currentUrl, ownProfileUrl)
 
-    LaunchedEffect(showHome) {
-        if (showHome && !isAuthScreen) {
+    LaunchedEffect(isHomeVisible) {
+        if (isHomeVisible) {
             webView?.evaluateJavascript(
                 "window.__DM_ONLY_FETCH_STORIES__ && window.__DM_ONLY_FETCH_STORIES__(false)",
                 null
@@ -167,7 +168,7 @@ private fun DeReelApp(
 
     SideEffect {
         onRegisterBackHandler {
-            if (showHome) return@onRegisterBackHandler false
+            if (isHomeVisible) return@onRegisterBackHandler false
             val wv = webView ?: run {
                 showHome = true
                 return@onRegisterBackHandler true
@@ -195,7 +196,7 @@ private fun DeReelApp(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (showHome || !isAuthScreen) {
+            if (!isAuthScreen) {
                 DeReelBottomBar(
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
@@ -268,7 +269,7 @@ private fun DeReelApp(
                     },
                 )
 
-                if (isLoading && !showHome) {
+                if (isLoading && !isHomeVisible) {
                     LinearProgressIndicator(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -279,7 +280,7 @@ private fun DeReelApp(
                     )
                 }
 
-                if (!showHome) {
+                if (!isHomeVisible) {
                     errorMessage?.let { message ->
                         ErrorOverlay(
                             message = message,
@@ -292,10 +293,10 @@ private fun DeReelApp(
                 }
             }
 
-            if (showHome) {
+            if (isHomeVisible) {
                 DeReelHomeScreen(
                     stories = stories,
-                    isLoggedIn = !isAuthScreen,
+                    isLoggedIn = true,
                     onStoryClick = { item ->
                         errorMessage = null
                         storyOpenedFromHome = true
