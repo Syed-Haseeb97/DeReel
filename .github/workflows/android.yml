@@ -69,3 +69,18 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "DeReel $GITHUB_REF_NAME" \
             --generate-notes
+
+      - name: Mirror APK release to public DeReel_instagram repo
+        env:
+          PUBLIC_RELEASES_TOKEN: ${{ secrets.PUBLIC_RELEASES_TOKEN }}
+        run: |
+          if [ -z "$PUBLIC_RELEASES_TOKEN" ]; then
+            echo "PUBLIC_RELEASES_TOKEN secret not set; skipping automatic public release mirror."
+            exit 0
+          fi
+          SHA256="$(sha256sum "dist/DeReel-${GITHUB_REF_NAME}.apk" | awk '{print $1}')"
+          GH_TOKEN="$PUBLIC_RELEASES_TOKEN" gh release create "$GITHUB_REF_NAME" \
+            "dist/DeReel-${GITHUB_REF_NAME}.apk" \
+            --repo "Syed-Haseeb97/DeReel_instagram" \
+            --title "DeReel $GITHUB_REF_NAME" \
+            --notes "Official public APK release for DeReel $GITHUB_REF_NAME. Source code remains private; verify checksum SHA-256: $SHA256"
