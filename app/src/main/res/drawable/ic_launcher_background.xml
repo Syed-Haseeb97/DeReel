@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Base Instagram-matched gradient: golden yellow bottom-left -> pink/red middle-right -> violet top-left -->
+    <path android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="18"
+                android:startY="102"
+                android:endX="82"
+                android:endY="6">
+                <item android:offset="0.00" android:color="#FFFFDC80" />
+                <item android:offset="0.18" android:color="#FFFCAF45" />
+                <item android:offset="0.40" android:color="#FFF56040" />
+                <item android:offset="0.62" android:color="#FFE1306C" />
+                <item android:offset="0.82" android:color="#FFC13584" />
+                <item android:offset="1.00" android:color="#FF833AB4" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Warm radial bottom-left golden glow -->
+    <path android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="28"
+                android:centerY="102"
+                android:gradientRadius="78">
+                <item android:offset="0.00" android:color="#FFFFE173" />
+                <item android:offset="0.32" android:color="#DDF77737" />
+                <item android:offset="0.62" android:color="#40FD1D1D" />
+                <item android:offset="1.00" android:color="#00E1306C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Top-left purple/indigo radial glow matching Instagram's real orientation -->
+    <path android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="10"
+                android:centerY="10"
+                android:gradientRadius="74">
+                <item android:offset="0.00" android:color="#FF405DE6" />
+                <item android:offset="0.34" android:color="#CC833AB4" />
+                <item android:offset="0.68" android:color="#40C13584" />
+                <item android:offset="1.00" android:color="#00E1306C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

@@ -143,7 +143,7 @@ class InstagramRoutesTest {
         assertEquals(DeReelTab.DMS, InstagramRoutes.tabForUrl("https://www.instagram.com/direct/t/99/"))
         assertEquals(DeReelTab.SEARCH, InstagramRoutes.tabForUrl("https://www.instagram.com/explore/search/"))
         assertEquals(DeReelTab.SEARCH, InstagramRoutes.tabForUrl("https://www.instagram.com/explore/search/keyword/"))
-        assertEquals(DeReelTab.EXPLORE, InstagramRoutes.tabForUrl("https://www.instagram.com/explore/"))
+        assertEquals(DeReelTab.SEARCH, InstagramRoutes.tabForUrl("https://www.instagram.com/explore/"))
         assertEquals(DeReelTab.NOTIFICATIONS, InstagramRoutes.tabForUrl("https://www.instagram.com/notifications/"))
         assertEquals(DeReelTab.NOTIFICATIONS, InstagramRoutes.tabForUrl("https://www.instagram.com/accounts/activity/"))
         assertEquals(DeReelTab.PROFILE, InstagramRoutes.tabForUrl("https://www.instagram.com/haseeb_97/"))
@@ -168,6 +168,7 @@ class InstagramRoutesTest {
 
     @Test
     fun targetUrlForProfileUsesDiscoveredUrlOrEditFallback() {
+        assertNull(InstagramRoutes.targetUrlForTab(DeReelTab.HOME, null))
         assertEquals(
             "https://www.instagram.com/accounts/edit/",
             InstagramRoutes.targetUrlForTab(DeReelTab.PROFILE, null)
@@ -179,6 +180,16 @@ class InstagramRoutesTest {
         assertEquals(
             InstagramRoutes.NOTIFICATIONS_URL,
             InstagramRoutes.targetUrlForTab(DeReelTab.NOTIFICATIONS, null)
+        )
+        assertEquals(
+            listOf(
+                DeReelTab.HOME,
+                DeReelTab.SEARCH,
+                DeReelTab.DMS,
+                DeReelTab.NOTIFICATIONS,
+                DeReelTab.PROFILE,
+            ),
+            DeReelTab.entries
         )
     }
 }

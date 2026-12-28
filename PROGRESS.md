@@ -6,6 +6,13 @@ Custom Instagram-style distraction-free bottom bar, section-level Reels/feed shi
 
 ## Completed
 
+- **Bottom bar reorder, native Home & modern UI**:
+  - Reordered `DeReelBottomBar` to **Home · Search · DMs (center) · Activity · Profile** (removed Explore).
+  - Added clean native `DeReelHomeScreen` (DeReel brand header lives **only on Home**, keeping all Instagram tabs full-screen edge-to-edge under the status bar).
+  - Smart Back navigation: Back from DM inbox (or tabs without allowed history) returns to Home; WebView stays mounted underneath Home to preserve login tokens and scroll position.
+  - Upgraded `Theme.kt` and XML themes to pure OLED black (`#000000`) / crisp white (`#FFFFFF`) matching Instagram Android.
+- **Full-bleed Instagram-matched adaptive app icon**:
+  - Vector `ic_launcher_background.xml` (yellow bottom-left → hot pink/red middle-right → violet/indigo top-left), `ic_launcher_foreground.xml` (rounded square + geometric `D` + top-right flash dot), `ic_launcher_monochrome.xml`, `ic_launcher_round.xml`, and updated legacy fallback `mipmap-nodpi/ic_launcher.jpg` (zero white borders).
 - **Custom native bottom bar** (`DeReelBottomBar.kt` + `MainActivity.kt`):
   - Added 5-tab Instagram-style bottom bar: **DMs**, **Search**, **Explore**, **Activity**, **Profile** (no Home feed, no Reels).
   - Custom outlined/filled Compose vector icons adapting to light/dark theme (including cutout crease on filled DM paper-plane and Explore compass).

@@ -4,9 +4,9 @@ import android.net.Uri
 import java.net.URI
 
 enum class DeReelTab {
-    DMS,
+    HOME,
     SEARCH,
-    EXPLORE,
+    DMS,
     NOTIFICATIONS,
     PROFILE,
 }
@@ -164,8 +164,7 @@ object InstagramRoutes {
         return when {
             isAuthenticationRoute(path) -> null
             isDirectPath(path) -> DeReelTab.DMS
-            path == "/explore/search" || path.startsWith("/explore/search/") -> DeReelTab.SEARCH
-            path == "/explore" -> DeReelTab.EXPLORE
+            path == "/explore" || path == "/explore/search" || path.startsWith("/explore/search/") -> DeReelTab.SEARCH
             isNotificationsPath(path) -> DeReelTab.NOTIFICATIONS
             path == "/accounts/edit" || path.startsWith("/accounts/edit/") -> DeReelTab.PROFILE
             ownProfileUrl != null && sanitizeProfileUrl(ownProfileUrl)?.let {
@@ -177,10 +176,11 @@ object InstagramRoutes {
         }
     }
 
-    fun targetUrlForTab(tab: DeReelTab, ownProfileUrl: String?): String = when (tab) {
-        DeReelTab.DMS -> DM_INBOX
+    /** Returns null for [DeReelTab.HOME], which renders natively instead of inside the WebView. */
+    fun targetUrlForTab(tab: DeReelTab, ownProfileUrl: String?): String? = when (tab) {
+        DeReelTab.HOME -> null
         DeReelTab.SEARCH -> SEARCH_URL
-        DeReelTab.EXPLORE -> EXPLORE_URL
+        DeReelTab.DMS -> DM_INBOX
         DeReelTab.NOTIFICATIONS -> NOTIFICATIONS_URL
         DeReelTab.PROFILE -> sanitizeProfileUrl(ownProfileUrl) ?: PROFILE_FALLBACK_URL
     }

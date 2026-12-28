@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer rounded-square frame matching Instagram's iconic geometry & stroke weight -->
+    <path
+        android:pathData="M43,31 H65 A12,12 0 0,1 77,43 V65 A12,12 0 0,1 65,77 H43 A12,12 0 0,1 31,65 V43 A12,12 0 0,1 43,31 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.9"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+
+    <!-- Bold geometric "D" optically balanced with room for the top-right dot -->
+    <path
+        android:pathData="M44.5,43.0 H51.2 C58.6,43.0 63.4,47.5 63.4,54.5 C63.4,61.5 58.6,66.0 51.2,66.0 H44.5 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.9"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round" />
+
+    <!-- Iconic top-right flash dot inside the frame -->
+    <path
+        android:pathData="M67.2,37.8 A2.9,2.9 0 1,0 67.2,43.6 A2.9,2.9 0 1,0 67.2,37.8 Z"
+        android:fillColor="#FFFFFF" />
+</vector>

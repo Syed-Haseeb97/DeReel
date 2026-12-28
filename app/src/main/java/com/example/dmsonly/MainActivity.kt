@@ -7,26 +7,22 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -38,8 +34,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.example.dmsonly.ui.DeReelBottomBar
+import com.example.dmsonly.ui.DeReelHomeScreen
 import com.example.dmsonly.ui.theme.DeReelTheme
 import com.example.dmsonly.web.DeReelTab
 import com.example.dmsonly.web.InstagramBackNavigation
@@ -54,6 +52,7 @@ class MainActivity : ComponentActivity() {
 
     private var activeWebView: WebView? = null
     private var restoredWebViewState: Bundle? = null
+    private var backHandlerAction: (() -> Boolean)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,17 +62,9 @@ class MainActivity : ComponentActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    val webView = activeWebView
-                    if (webView == null) {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
+                    if (backHandlerAction?.invoke() == true) {
                         return
                     }
-
-                    if (InstagramBackNavigation.goBack(webView)) {
-                        return
-                    }
-
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
                 }
@@ -98,7 +89,8 @@ class MainActivity : ComponentActivity() {
                 }
                 DeReelApp(
                     initialWebViewState = restoredWebViewState,
-                    onWebViewReady = { activeWebView = it }
+                    onWebViewReady = { activeWebView = it },
+                    onRegisterBackHandler = { handler -> backHandlerAction = handler },
                 )
             }
         }
@@ -120,85 +112,85 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DeReelApp(
     initialWebViewState: Bundle?,
-    onWebViewReady: (WebView) -> Unit
+    onWebViewReady: (WebView) -> Unit,
+    onRegisterBackHandler: (() -> Boolean) -> Unit,
 ) {
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var reloadToken by remember { mutableIntStateOf(0) }
-    var showMenu by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var currentUrl by rememberSaveable { mutableStateOf<String?>(InstagramRoutes.DM_INBOX) }
     var ownProfileUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var showHome by rememberSaveable { mutableStateOf(false) }
 
     val isAuthScreen = InstagramRoutes.isAuthFlowUrl(currentUrl)
-    val selectedTab = InstagramRoutes.tabForUrl(currentUrl, ownProfileUrl)
+    val selectedTab = if (showHome) DeReelTab.HOME else InstagramRoutes.tabForUrl(currentUrl, ownProfileUrl)
+
+    SideEffect {
+        onRegisterBackHandler {
+            if (showHome) return@onRegisterBackHandler false
+            val wv = webView ?: return@onRegisterBackHandler false
+            if (isAuthScreen) {
+                return@onRegisterBackHandler InstagramBackNavigation.goBack(wv)
+            }
+            if (InstagramRoutes.isInboxUrl(wv.url)) {
+                showHome = true
+                return@onRegisterBackHandler true
+            }
+            if (InstagramBackNavigation.goBack(wv)) {
+                return@onRegisterBackHandler true
+            }
+            showHome = true
+            true
+        }
+    }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("DeReel") },
-                actions = {
-                    Box {
-                        IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More options")
-                        }
-
-                        DropdownMenu(
-                            expanded = showMenu,
-                            onDismissRequest = { showMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Refresh") },
-                                onClick = {
-                                    showMenu = false
-                                    errorMessage = null
-                                    reloadToken++
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Clear Instagram session") },
-                                onClick = {
-                                    showMenu = false
-                                    showClearDialog = true
-                                }
-                            )
-                        }
-                    }
-                }
-            )
-        },
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (!isAuthScreen) {
+            if (showHome || !isAuthScreen) {
                 DeReelBottomBar(
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
                         errorMessage = null
-                        val targetUrl = InstagramRoutes.targetUrlForTab(tab, ownProfileUrl)
+                        if (tab == DeReelTab.HOME) {
+                            showHome = true
+                            return@DeReelBottomBar
+                        }
+                        showHome = false
+                        val targetUrl = InstagramRoutes.targetUrlForTab(tab, ownProfileUrl) ?: return@DeReelBottomBar
                         currentUrl = targetUrl
                         webView?.let { wv ->
-                            wv.stopLoading()
-                            wv.loadUrl(targetUrl, InstagramLanguagePreferences.requestHeaders)
-                            if (tab == DeReelTab.PROFILE && ownProfileUrl == null) {
-                                // Trigger discovery once the fallback page loads.
-                                isLoading = true
+                            if (wv.url != targetUrl) {
+                                wv.stopLoading()
+                                wv.loadUrl(targetUrl, InstagramLanguagePreferences.requestHeaders)
+                                if (tab == DeReelTab.PROFILE && ownProfileUrl == null) {
+                                    isLoading = true
+                                }
                             }
                         }
                     },
                 )
             }
-        }
+        },
     ) { padding ->
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .background(MaterialTheme.colorScheme.background)
+                .padding(bottom = padding.calculateBottomPadding()),
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            // Keep the WebView mounted underneath Home so login tokens, cookies,
+            // and scroll state stay instant and intact when switching tabs.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+            ) {
                 InstagramWebView(
                     modifier = Modifier.fillMaxSize(),
                     initialWebViewState = initialWebViewState,
@@ -218,21 +210,41 @@ private fun DeReelApp(
                     },
                 )
 
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.TopCenter)
+                if (isLoading && !showHome) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .align(Alignment.TopCenter),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.background,
                     )
                 }
 
-                errorMessage?.let { message ->
-                    ErrorOverlay(
-                        message = message,
-                        onRetry = {
-                            errorMessage = null
-                            reloadToken++
-                        }
-                    )
+                if (!showHome) {
+                    errorMessage?.let { message ->
+                        ErrorOverlay(
+                            message = message,
+                            onRetry = {
+                                errorMessage = null
+                                reloadToken++
+                            },
+                        )
+                    }
                 }
+            }
+
+            if (showHome) {
+                DeReelHomeScreen(
+                    onRefreshSession = {
+                        errorMessage = null
+                        reloadToken++
+                        showHome = false
+                    },
+                    onClearSession = {
+                        showClearDialog = true
+                    },
+                )
             }
         }
     }
@@ -240,6 +252,7 @@ private fun DeReelApp(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             title = { Text("Clear Instagram session?") },
             text = {
                 Text(
@@ -251,6 +264,7 @@ private fun DeReelApp(
                 TextButton(
                     onClick = {
                         showClearDialog = false
+                        showHome = false
                         ownProfileUrl = null
                         currentUrl = InstagramRoutes.DM_INBOX
                         clearInstagramSession(webView) {
@@ -266,7 +280,7 @@ private fun DeReelApp(
                 TextButton(onClick = { showClearDialog = false }) {
                     Text("Cancel")
                 }
-            }
+            },
         )
     }
 }
@@ -274,15 +288,18 @@ private fun DeReelApp(
 @Composable
 private fun ErrorOverlay(
     message: String,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
 ) {
-    Surface(modifier = Modifier.fillMaxSize()) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
         Box(
             modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(message)
+                Text(message, color = MaterialTheme.colorScheme.onBackground)
                 TextButton(onClick = onRetry) {
                     Text("Retry")
                 }

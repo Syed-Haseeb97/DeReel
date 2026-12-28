@@ -41,9 +41,9 @@ import androidx.compose.ui.unit.sp
 import com.example.dmsonly.web.DeReelTab
 
 /**
- * Instagram-style bottom navigation bar containing only distraction-free
- * sections: DMs, Search, Explore (filtered), Activity, and Profile.
- * Home Feed and Reels are intentionally excluded.
+ * Modern Instagram-style bottom navigation bar ordered as:
+ * Home · Search · DMs · Activity · Profile.
+ * Explore feed and Reels are intentionally excluded.
  */
 @Composable
 fun DeReelBottomBar(
@@ -53,8 +53,8 @@ fun DeReelBottomBar(
 ) {
     val surfaceColor = MaterialTheme.colorScheme.surface
     val activeColor = MaterialTheme.colorScheme.onSurface
-    val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
-    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -66,17 +66,17 @@ fun DeReelBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .height(54.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BottomBarItem(
-                    tab = DeReelTab.DMS,
-                    label = "DMs",
-                    isSelected = selectedTab == DeReelTab.DMS,
+                    tab = DeReelTab.HOME,
+                    label = "Home",
+                    isSelected = selectedTab == DeReelTab.HOME,
                     activeColor = activeColor,
                     inactiveColor = inactiveColor,
-                    onClick = { onTabSelected(DeReelTab.DMS) },
+                    onClick = { onTabSelected(DeReelTab.HOME) },
                     modifier = Modifier.weight(1f),
                     cutoutColor = surfaceColor,
                 )
@@ -90,12 +90,12 @@ fun DeReelBottomBar(
                     modifier = Modifier.weight(1f),
                 )
                 BottomBarItem(
-                    tab = DeReelTab.EXPLORE,
-                    label = "Explore",
-                    isSelected = selectedTab == DeReelTab.EXPLORE,
+                    tab = DeReelTab.DMS,
+                    label = "DMs",
+                    isSelected = selectedTab == DeReelTab.DMS,
                     activeColor = activeColor,
                     inactiveColor = inactiveColor,
-                    onClick = { onTabSelected(DeReelTab.EXPLORE) },
+                    onClick = { onTabSelected(DeReelTab.DMS) },
                     modifier = Modifier.weight(1f),
                     cutoutColor = surfaceColor,
                 )
@@ -155,11 +155,11 @@ private fun BottomBarItem(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Canvas(modifier = Modifier.size(24.dp)) {
+            Canvas(modifier = Modifier.size(23.dp)) {
                 when (tab) {
-                    DeReelTab.DMS -> drawDmIcon(tint, cutoutColor, isSelected)
+                    DeReelTab.HOME -> drawHomeIcon(tint, cutoutColor, isSelected)
                     DeReelTab.SEARCH -> drawSearchIcon(tint, isSelected)
-                    DeReelTab.EXPLORE -> drawExploreIcon(tint, cutoutColor, isSelected)
+                    DeReelTab.DMS -> drawDmIcon(tint, cutoutColor, isSelected)
                     DeReelTab.NOTIFICATIONS -> drawHeartIcon(tint, isSelected)
                     DeReelTab.PROFILE -> drawProfileIcon(tint, isSelected)
                 }
@@ -167,8 +167,9 @@ private fun BottomBarItem(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = label,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
+                fontSize = 9.5.sp,
+                lineHeight = 11.sp,
+                letterSpacing = 0.1.sp,
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                 color = tint,
                 maxLines = 1,
@@ -178,10 +179,42 @@ private fun BottomBarItem(
 }
 
 private fun DrawScope.strokeFor(filled: Boolean): Stroke = Stroke(
-    width = if (filled) size.minDimension * 0.095f else size.minDimension * 0.075f,
+    width = if (filled) size.minDimension * 0.095f else size.minDimension * 0.072f,
     cap = StrokeCap.Round,
     join = StrokeJoin.Round,
 )
+
+private fun DrawScope.drawHomeIcon(color: Color, cutoutColor: Color, filled: Boolean) {
+    val w = size.width
+    val h = size.height
+    val house = Path().apply {
+        moveTo(w * 0.13f, h * 0.44f)
+        lineTo(w * 0.50f, h * 0.13f)
+        lineTo(w * 0.87f, h * 0.44f)
+        lineTo(w * 0.87f, h * 0.84f)
+        quadraticTo(w * 0.87f, h * 0.88f, w * 0.82f, h * 0.88f)
+        lineTo(w * 0.61f, h * 0.88f)
+        lineTo(w * 0.61f, h * 0.61f)
+        quadraticTo(w * 0.61f, h * 0.57f, w * 0.57f, h * 0.57f)
+        lineTo(w * 0.43f, h * 0.57f)
+        quadraticTo(w * 0.39f, h * 0.57f, w * 0.39f, h * 0.61f)
+        lineTo(w * 0.39f, h * 0.88f)
+        lineTo(w * 0.18f, h * 0.88f)
+        quadraticTo(w * 0.13f, h * 0.88f, w * 0.13f, h * 0.84f)
+        close()
+    }
+    if (filled) {
+        drawPath(house, color = color, style = Fill)
+        drawRoundRect(
+            color = cutoutColor,
+            topLeft = Offset(w * 0.41f, h * 0.59f),
+            size = Size(w * 0.18f, h * 0.30f),
+            cornerRadius = CornerRadius(w * 0.04f, w * 0.04f),
+        )
+    } else {
+        drawPath(house, color = color, style = strokeFor(false))
+    }
+}
 
 private fun DrawScope.drawDmIcon(color: Color, cutoutColor: Color, filled: Boolean) {
     val w = size.width
@@ -199,7 +232,7 @@ private fun DrawScope.drawDmIcon(color: Color, cutoutColor: Color, filled: Boole
             color = cutoutColor,
             start = Offset(w * 0.40f, h * 0.50f),
             end = Offset(w * 0.88f, h * 0.20f),
-            strokeWidth = w * 0.085f,
+            strokeWidth = w * 0.082f,
             cap = StrokeCap.Round,
         )
     } else {
@@ -208,7 +241,7 @@ private fun DrawScope.drawDmIcon(color: Color, cutoutColor: Color, filled: Boole
             color = color,
             start = Offset(w * 0.40f, h * 0.50f),
             end = Offset(w * 0.88f, h * 0.20f),
-            strokeWidth = w * 0.07f,
+            strokeWidth = w * 0.068f,
             cap = StrokeCap.Round,
         )
     }
@@ -229,34 +262,9 @@ private fun DrawScope.drawSearchIcon(color: Color, filled: Boolean) {
         color = color,
         start = Offset(center.x + radius * 0.72f, center.y + radius * 0.72f),
         end = Offset(w * 0.86f, h * 0.86f),
-        strokeWidth = if (filled) w * 0.105f else w * 0.078f,
+        strokeWidth = if (filled) w * 0.105f else w * 0.075f,
         cap = StrokeCap.Round,
     )
-}
-
-private fun DrawScope.drawExploreIcon(color: Color, cutoutColor: Color, filled: Boolean) {
-    val w = size.width
-    val h = size.height
-    val center = Offset(w * 0.5f, h * 0.5f)
-    val radius = w * 0.39f
-    drawCircle(
-        color = color,
-        radius = radius,
-        center = center,
-        style = if (filled) Fill else strokeFor(false),
-    )
-    val needle = Path().apply {
-        moveTo(w * 0.65f, h * 0.35f)
-        lineTo(w * 0.54f, h * 0.54f)
-        lineTo(w * 0.35f, h * 0.65f)
-        lineTo(w * 0.46f, h * 0.46f)
-        close()
-    }
-    if (filled) {
-        drawPath(needle, color = cutoutColor, style = Fill)
-    } else {
-        drawPath(needle, color = color, style = strokeFor(false))
-    }
 }
 
 private fun DrawScope.drawHeartIcon(color: Color, filled: Boolean) {
@@ -280,7 +288,6 @@ private fun DrawScope.drawHeartIcon(color: Color, filled: Boolean) {
 private fun DrawScope.drawProfileIcon(color: Color, filled: Boolean) {
     val w = size.width
     val h = size.height
-    // Outer rounded ring matching Instagram's profile icon.
     drawRoundRect(
         color = color,
         topLeft = Offset(w * 0.12f, h * 0.12f),
