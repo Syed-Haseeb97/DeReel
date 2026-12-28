@@ -3,14 +3,47 @@ package com.example.dmsonly.web
 import android.net.Uri
 import java.net.URI
 
+enum class DeReelTab {
+    DMS,
+    SEARCH,
+    EXPLORE,
+    NOTIFICATIONS,
+    PROFILE,
+}
+
 object InstagramRoutes {
     const val DM_INBOX = "https://www.instagram.com/direct/inbox/"
+    const val SEARCH_URL = "https://www.instagram.com/explore/search/"
+    const val EXPLORE_URL = "https://www.instagram.com/explore/"
+    const val NOTIFICATIONS_URL = "https://www.instagram.com/notifications/"
+    const val PROFILE_FALLBACK_URL = "https://www.instagram.com/accounts/edit/"
     const val SAFE_BACK_URL = DM_INBOX
     private const val INSTAGRAM_HOST = "instagram.com"
     private const val WWW_INSTAGRAM_HOST = "www.instagram.com"
 
     val FEED_HOSTS = setOf(INSTAGRAM_HOST, WWW_INSTAGRAM_HOST)
     val BLOCKED_FIRST_SEGMENTS = setOf("feed", "home", "timeline", "reels", "p", "tv")
+
+    private val RESERVED_FIRST_SEGMENTS = setOf(
+        "accounts",
+        "challenge",
+        "checkpoint",
+        "consent",
+        "direct",
+        "explore",
+        "feed",
+        "home",
+        "legal",
+        "notifications",
+        "oauth",
+        "p",
+        "reel",
+        "reels",
+        "stories",
+        "timeline",
+        "tv",
+        "web",
+    )
 
     fun isInstagramHost(uri: Uri): Boolean = isInstagramHostName(uri.host)
     private fun isInstagramHostName(host: String?): Boolean {
@@ -78,12 +111,14 @@ object InstagramRoutes {
     fun isBlockedPath(path: String?): Boolean {
         val normalized = normalizePath(path)
         if (normalized == "/") return true
-        val encodedFirst = normalized.removePrefix("/").substringBefore("/")
-        val first = runCatching {
-            URI("/$encodedFirst").path.removePrefix("/").substringBefore("/")
-        }.getOrDefault(encodedFirst).lowercase()
+        val segments = normalized.removePrefix("/").split("/")
+        val first = decodeSegment(segments.getOrNull(0).orEmpty()).lowercase()
+        val second = decodeSegment(segments.getOrNull(1).orEmpty()).lowercase()
         if (first == "explore") return !isPeopleSearchPath(normalized)
-        return first in BLOCKED_FIRST_SEGMENTS
+        if (first in BLOCKED_FIRST_SEGMENTS) return true
+        // Block Reels tab inside any profile page (/<username>/reels or /<username>/reels/*).
+        if (second == "reels" && first !in RESERVED_FIRST_SEGMENTS) return true
+        return false
     }
 
     fun isPeopleSearchPath(path: String?): Boolean {
@@ -91,6 +126,68 @@ object InstagramRoutes {
         return normalized == "/explore" || normalized == "/explore/search" ||
             normalized.startsWith("/explore/search/")
     }
+
+    fun isNotificationsPath(path: String?): Boolean {
+        val normalized = normalizePath(path).lowercase()
+        return normalized == "/notifications" || normalized.startsWith("/notifications/") ||
+            normalized == "/accounts/activity" || normalized.startsWith("/accounts/activity/")
+    }
+
+    fun isProfilePath(path: String?): Boolean {
+        val normalized = normalizePath(path)
+        if (normalized == "/") return false
+        val segments = normalized.removePrefix("/").split("/")
+        val first = decodeSegment(segments.getOrNull(0).orEmpty()).lowercase()
+        if (first.isEmpty() || first in RESERVED_FIRST_SEGMENTS) return false
+        if (segments.size == 1) return true
+        val second = decodeSegment(segments.getOrNull(1).orEmpty()).lowercase()
+        return segments.size == 2 && (second == "tagged" || second == "saved" || second == "followers" || second == "following")
+    }
+
+    /** Validates and canonicalizes a discovered own-profile URL from the WebView DOM. */
+    fun sanitizeProfileUrl(raw: String?): String? {
+        val uri = parseJavaUri(raw) ?: return null
+        if (!isInstagramHostName(uri.host)) return null
+        val normalized = normalizePath(uri.path)
+        val segments = normalized.removePrefix("/").split("/")
+        if (segments.size != 1) return null
+        val username = decodeSegment(segments[0])
+        if (username.isBlank() || username.lowercase() in RESERVED_FIRST_SEGMENTS) return null
+        if (!username.matches(Regex("[A-Za-z0-9._]{1,30}"))) return null
+        return "https://www.instagram.com/$username/"
+    }
+
+    fun tabForUrl(raw: String?, ownProfileUrl: String? = null): DeReelTab? {
+        val uri = parseJavaUri(raw) ?: return null
+        if (!isInstagramHostName(uri.host)) return null
+        val path = normalizePath(uri.path).lowercase()
+        return when {
+            isAuthenticationRoute(path) -> null
+            isDirectPath(path) -> DeReelTab.DMS
+            path == "/explore/search" || path.startsWith("/explore/search/") -> DeReelTab.SEARCH
+            path == "/explore" -> DeReelTab.EXPLORE
+            isNotificationsPath(path) -> DeReelTab.NOTIFICATIONS
+            path == "/accounts/edit" || path.startsWith("/accounts/edit/") -> DeReelTab.PROFILE
+            ownProfileUrl != null && sanitizeProfileUrl(ownProfileUrl)?.let {
+                path == normalizePath(parseJavaUri(it)?.path).lowercase() ||
+                    path.startsWith(normalizePath(parseJavaUri(it)?.path).lowercase() + "/")
+            } == true -> DeReelTab.PROFILE
+            isProfilePath(path) -> DeReelTab.PROFILE
+            else -> null
+        }
+    }
+
+    fun targetUrlForTab(tab: DeReelTab, ownProfileUrl: String?): String = when (tab) {
+        DeReelTab.DMS -> DM_INBOX
+        DeReelTab.SEARCH -> SEARCH_URL
+        DeReelTab.EXPLORE -> EXPLORE_URL
+        DeReelTab.NOTIFICATIONS -> NOTIFICATIONS_URL
+        DeReelTab.PROFILE -> sanitizeProfileUrl(ownProfileUrl) ?: PROFILE_FALLBACK_URL
+    }
+
+    private fun decodeSegment(segment: String): String =
+        runCatching { URI("/$segment").path.removePrefix("/").substringBefore("/") }
+            .getOrDefault(segment)
 
     private fun isAuthenticationRoute(path: String): Boolean =
         path == "/accounts/login" || path.startsWith("/accounts/login/") ||

@@ -1,9 +1,9 @@
 package com.example.dmsonly
 
-import android.os.Bundle
-import android.webkit.WebView
 import android.graphics.Color
 import android.os.Build
+import android.os.Bundle
+import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -15,12 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,13 +33,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.WindowCompat
+import com.example.dmsonly.ui.DeReelBottomBar
 import com.example.dmsonly.ui.theme.DeReelTheme
+import com.example.dmsonly.web.DeReelTab
 import com.example.dmsonly.web.InstagramBackNavigation
+import com.example.dmsonly.web.InstagramLanguagePreferences
+import com.example.dmsonly.web.InstagramRoutes
 import com.example.dmsonly.web.InstagramWebView
 import com.example.dmsonly.web.clearInstagramSession
 
@@ -77,10 +83,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             DeReelTheme {
                 val darkTheme = isSystemInDarkTheme()
-                val systemBarColor = androidx.compose.material3.MaterialTheme.colorScheme.surface.toArgb()
+                val systemBarColor = MaterialTheme.colorScheme.surface.toArgb()
                 SideEffect {
+                    @Suppress("DEPRECATION")
                     window.statusBarColor = systemBarColor
                     val supportsLightNavigationBar = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1
+                    @Suppress("DEPRECATION")
                     window.navigationBarColor =
                         if (supportsLightNavigationBar) systemBarColor else Color.BLACK
                     WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -98,9 +106,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         activeWebView?.let { webView ->
-            val webViewState = Bundle()
-            webView.saveState(webViewState)
-            outState.putBundle(WEBVIEW_STATE_KEY, webViewState)
+            // Avoid persisting an empty bundle during an early configuration relaunch,
+            // which previously caused restoreState() to stall on a blank screen.
+            if (!webView.url.isNullOrBlank()) {
+                val webViewState = Bundle()
+                val savedList = webView.saveState(webViewState)
+                if (savedList != null && savedList.size > 0) {
+                    outState.putBundle(WEBVIEW_STATE_KEY, webViewState)
+                }
+            }
         }
         super.onSaveInstanceState(outState)
     }
@@ -118,6 +132,11 @@ private fun DeReelApp(
     var showMenu by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var currentUrl by rememberSaveable { mutableStateOf<String?>(InstagramRoutes.DM_INBOX) }
+    var ownProfileUrl by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val isAuthScreen = InstagramRoutes.isAuthFlowUrl(currentUrl)
+    val selectedTab = InstagramRoutes.tabForUrl(currentUrl, ownProfileUrl)
 
     Scaffold(
         topBar = {
@@ -152,6 +171,26 @@ private fun DeReelApp(
                     }
                 }
             )
+        },
+        bottomBar = {
+            if (!isAuthScreen) {
+                DeReelBottomBar(
+                    selectedTab = selectedTab,
+                    onTabSelected = { tab ->
+                        errorMessage = null
+                        val targetUrl = InstagramRoutes.targetUrlForTab(tab, ownProfileUrl)
+                        currentUrl = targetUrl
+                        webView?.let { wv ->
+                            wv.stopLoading()
+                            wv.loadUrl(targetUrl, InstagramLanguagePreferences.requestHeaders)
+                            if (tab == DeReelTab.PROFILE && ownProfileUrl == null) {
+                                // Trigger discovery once the fallback page loads.
+                                isLoading = true
+                            }
+                        }
+                    },
+                )
+            }
         }
     ) { padding ->
         Surface(
@@ -170,7 +209,13 @@ private fun DeReelApp(
                     },
                     onLoadingChanged = { isLoading = it },
                     onError = { errorMessage = it },
-                    onRecovered = { errorMessage = null }
+                    onRecovered = { errorMessage = null },
+                    onCurrentUrlChanged = { url ->
+                        if (!url.isNullOrBlank()) currentUrl = url
+                    },
+                    onProfileUrlDiscovered = { profileUrl ->
+                        ownProfileUrl = profileUrl
+                    },
                 )
 
                 if (isLoading) {
@@ -206,6 +251,8 @@ private fun DeReelApp(
                 TextButton(
                     onClick = {
                         showClearDialog = false
+                        ownProfileUrl = null
+                        currentUrl = InstagramRoutes.DM_INBOX
                         clearInstagramSession(webView) {
                             errorMessage = null
                             isLoading = true

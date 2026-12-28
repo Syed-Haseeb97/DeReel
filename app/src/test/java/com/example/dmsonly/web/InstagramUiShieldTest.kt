@@ -20,6 +20,24 @@ class InstagramUiShieldTest {
     }
 
     @Test
+    fun shieldFiltersReelsAndFeedAcrossExploreActivityAndProfileSections() {
+        val script = InstagramUiShield.script
+
+        assertTrue(script.contains("data-dms-only-explore"))
+        assertTrue(script.contains("data-dms-only-activity"))
+        assertTrue(script.contains("data-dms-only-profile"))
+        assertTrue(script.contains("""a[href*=\"/reels/\"]"""))
+        assertTrue(script.contains("second === \"reels\" && RESERVED_SEGMENTS.indexOf(first) === -1"))
+        assertTrue(script.contains("function discoverOwnProfileUrl()"))
+        assertTrue(script.contains("function hideDuplicateInstagramBottomChrome()"))
+        assertTrue(script.contains("normalized === \"/notifications\""))
+        assertTrue(script.contains("data-dms-chrome-hidden"))
+        assertTrue(script.contains("window.DeReelGuard.reportProfileUrl"))
+        assertTrue(script.contains("function scheduleContentFilter()"))
+        assertTrue(script.contains("main video"))
+    }
+
+    @Test
     fun shieldBlocksFeedRoutesThroughSpaAndBrowserHistory() {
         val script = InstagramUiShield.script
 

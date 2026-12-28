@@ -21,6 +21,7 @@ class InstagramWebViewClient(
     private val onMainFrameError: (String) -> Unit,
     private val onMainFrameRecovered: () -> Unit,
     private val onRendererGone: () -> Unit,
+    private val onCurrentUrlChanged: (String?) -> Unit = {},
 ) : WebViewClient() {
     private val dmReelNavigationGuard = DmReelNavigationGuard()
 
@@ -53,6 +54,7 @@ class InstagramWebViewClient(
             return
         }
         lastObservedMainFrameUrl = url
+        onCurrentUrlChanged(url)
         pinDmReelInPage(view)
     }
 
@@ -77,6 +79,7 @@ class InstagramWebViewClient(
     fun exitPinnedReelToDm(view: WebView) {
         val origin = dmReelNavigationGuard.exitToOriginatingDm() ?: InstagramRoutes.DM_INBOX
         lastObservedMainFrameUrl = origin
+        onCurrentUrlChanged(origin)
         view.stopLoading()
         view.loadUrl(origin)
     }
@@ -154,6 +157,7 @@ class InstagramWebViewClient(
             return
         }
         lastObservedMainFrameUrl = url
+        onCurrentUrlChanged(url)
         super.doUpdateVisitedHistory(view, url, isReload)
     }
 
@@ -185,6 +189,7 @@ class InstagramWebViewClient(
             return
         }
         lastObservedMainFrameUrl = url
+        onCurrentUrlChanged(url)
         pinDmReelInPage(view)
         onLoadingChanged(true)
         super.onPageStarted(view, url, favicon)
@@ -210,6 +215,7 @@ class InstagramWebViewClient(
             InstagramUiShield.install(view)
             pinDmReelInPage(view)
         }
+        onCurrentUrlChanged(url)
         view.visibility = View.VISIBLE
         onLoadingChanged(false)
         onMainFrameRecovered()

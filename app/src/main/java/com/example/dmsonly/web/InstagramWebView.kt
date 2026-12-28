@@ -1,30 +1,30 @@
 package com.example.dmsonly.web
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.os.Bundle
 import android.view.MotionEvent
-import android.view.ViewConfiguration
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
-import android.webkit.WebSettings
-import android.webkit.JavascriptInterface
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -42,13 +42,17 @@ fun InstagramWebView(
     onLoadingChanged: (Boolean) -> Unit,
     onError: (String) -> Unit,
     onRecovered: () -> Unit,
+    onCurrentUrlChanged: (String?) -> Unit = {},
+    onProfileUrlDiscovered: (String) -> Unit = {},
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     var generation by remember { mutableIntStateOf(0) }
 
-    val latestOnLoading by androidx.compose.runtime.rememberUpdatedState(onLoadingChanged)
-    val latestOnError by androidx.compose.runtime.rememberUpdatedState(onError)
-    val latestOnRecovered by androidx.compose.runtime.rememberUpdatedState(onRecovered)
+    val latestOnLoading by rememberUpdatedState(onLoadingChanged)
+    val latestOnError by rememberUpdatedState(onError)
+    val latestOnRecovered by rememberUpdatedState(onRecovered)
+    val latestOnCurrentUrlChanged by rememberUpdatedState(onCurrentUrlChanged)
+    val latestOnProfileUrlDiscovered by rememberUpdatedState(onProfileUrlDiscovered)
 
     val chromeClient = remember {
         InstagramWebChromeClient { latestOnLoading(it < 100) }
@@ -87,6 +91,7 @@ fun InstagramWebView(
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
+                        @Suppress("DEPRECATION")
                         databaseEnabled = true
                         builtInZoomControls = false
                         displayZoomControls = false
@@ -113,11 +118,23 @@ fun InstagramWebView(
                         onRendererGone = {
                             latestOnError("Instagram's WebView process stopped. Recreating the WebView…")
                             generation++
-                        }
+                        },
+                        onCurrentUrlChanged = latestOnCurrentUrlChanged,
                     )
                     webViewClient = client
                     webChromeClient = chromeClient
-                    addJavascriptInterface(DmReelGuardJavascriptBridge(this, client), "DeReelGuard")
+                    addJavascriptInterface(
+                        DmReelGuardJavascriptBridge(
+                            webView = this,
+                            client = client,
+                            onProfileUrl = { rawUrl ->
+                                InstagramRoutes.sanitizeProfileUrl(rawUrl)?.let { sanitized ->
+                                    latestOnProfileUrlDiscovered(sanitized)
+                                }
+                            }
+                        ),
+                        "DeReelGuard"
+                    )
 
                     val reelSwipeDetector = DmReelSwipeDetector(
                         ViewConfiguration.get(context).scaledTouchSlop.toFloat()
@@ -130,12 +147,12 @@ fun InstagramWebView(
                             }
                             MotionEvent.ACTION_MOVE -> {
                                 reelSwipeDetector.consumeVerticalMove(
-                                        event.x,
-                                        event.y,
-                                        client.isDmReelPinned
-                                    ) {
-                                        client.exitPinnedReelToDm(this)
-                                    }
+                                    event.x,
+                                    event.y,
+                                    client.isDmReelPinned
+                                ) {
+                                    client.exitPinnedReelToDm(this)
+                                }
                             }
                             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
                                 reelSwipeDetector.onPointerChange()
@@ -167,13 +184,21 @@ fun InstagramWebView(
 
                     installDocumentStartShieldIfSupported(this)
 
-                    if (generation == 0 && initialWebViewState != null) {
+                    val restoredList = if (generation == 0 && initialWebViewState != null && !initialWebViewState.isEmpty) {
                         restoreState(initialWebViewState)
                     } else {
+                        null
+                    }
+                    val restoredUrl = restoredList?.currentItem?.url ?: url
+                    if (restoredList == null || restoredList.size == 0 || restoredUrl.isNullOrBlank() ||
+                        InstagramRoutes.isBlocked(restoredUrl)) {
                         loadUrl(
                             InstagramRoutes.DM_INBOX,
                             InstagramLanguagePreferences.requestHeaders
                         )
+                        latestOnCurrentUrlChanged(InstagramRoutes.DM_INBOX)
+                    } else {
+                        latestOnCurrentUrlChanged(restoredUrl)
                     }
 
                     webView = this
@@ -187,6 +212,7 @@ fun InstagramWebView(
             onRelease = {
                 it.stopLoading()
                 it.destroy()
+                if (webView === it) webView = null
             }
         )
     }
@@ -194,18 +220,14 @@ fun InstagramWebView(
     DisposableEffect(Unit) {
         onDispose {
             CookieManager.getInstance().flush()
-            webView?.let {
-                it.stopLoading()
-                it.destroy()
-            }
-            webView = null
         }
     }
 }
 
 private class DmReelGuardJavascriptBridge(
     private val webView: WebView,
-    private val client: InstagramWebViewClient
+    private val client: InstagramWebViewClient,
+    private val onProfileUrl: (String) -> Unit,
 ) {
     @JavascriptInterface
     fun pin(originUrl: String, reelUrl: String) {
@@ -217,6 +239,11 @@ private class DmReelGuardJavascriptBridge(
     @JavascriptInterface
     fun clear(currentUrl: String) {
         webView.post { client.clearDmReelFromPage(currentUrl, webView.url) }
+    }
+
+    @JavascriptInterface
+    fun reportProfileUrl(url: String) {
+        webView.post { onProfileUrl(url) }
     }
 }
 
@@ -245,7 +272,7 @@ fun clearInstagramSession(webView: WebView?, onComplete: () -> Unit) {
 
     CookieManager.getInstance().removeAllCookies {
         CookieManager.getInstance().flush()
-        webView.loadUrl(InstagramRoutes.DM_INBOX)
+        webView.loadUrl(InstagramRoutes.DM_INBOX, InstagramLanguagePreferences.requestHeaders)
         onComplete()
     }
 }

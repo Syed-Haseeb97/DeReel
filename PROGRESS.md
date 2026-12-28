@@ -1,87 +1,39 @@
 # PROGRESS
 
-## Goal
+## Current State
 
-Fix the reported issue: **Instagram Feed / Explore / Reels are still reachable from DMs Only**.
-
-The gap was in `main`: it only blocked `/`, `/explore`, and `/reels`. It still allowed `/feed`, `/p/` (posts), `/tv/` (IGTV), and individual `/reel/...` pages. A Reel or post shared in a DM could therefore lead into feed-like browsing, and vertical swipes inside a DM Reel could pull in the generic Reels feed.
+Custom Instagram-style distraction-free bottom bar, section-level Reels/feed shielding, WebView lifecycle fixes, CI artifact retention, and updated project docs are implemented and verified.
 
 ## Completed
 
-- Inspected the whole repository: Gradle config, manifest, all Kotlin sources, tests, CI, README, and Git branches.
-- Identified the escape vectors in the current `main`.
-- Expanded route blocking to include:
-  - `/feed`
-  - `/p/` posts
-  - `/tv/` IGTV
-  - existing `/`, `/explore`, `/reels`
-- Added a DM Reel context guard so a single Reel opened from a DM is allowed, but:
-  - generic Reels and feed/Explore/post routes redirect back to the DM Reel or inbox,
-  - individual Reels not opened from a DM are redirected to the inbox.
-- Integrated the guard into:
-  - `shouldOverrideUrlLoading`
-  - `doUpdateVisitedHistory`
-  - `onPageStarted`
-  - new same-document navigation callback
-- Added AndroidX WebKit `NavigationListener` support for SPA `pushState` / `replaceState` navigations, with a `runCatching` fallback.
-- Hardened `InstagramUiShield`:
-  - blocks root (`/`) and feed-like SPA routes,
-  - hides Home/Explore/Search/Reels controls with broader selectors,
-  - hides feed posts at the root surface,
-  - hooks `pushState`, `replaceState`, `popstate`, `hashchange`, and `pageshow`,
-  - blocks vertical swipe escapes from individual Reels,
-  - keeps the injected style alive with a debounced `MutationObserver`.
-- Added/updated unit tests for routes, DM Reel navigation, and shield script contents.
-- Updated `README.md` features, architecture, file tree, testing checklist, and known limitations.
-- Set up a local build toolchain outside the repo:
-  - JDK 17 (Temurin 17.0.20.1)
-  - Gradle 9.6.0
-  - Android SDK command-line tools, Platform 37.0, Build-Tools 37.0.0, platform-tools
-- Created a gitignored `local.properties` pointing at that temporary SDK.
-- The first `gradle test` run exposed a **pre-existing build configuration break**: the project applied `org.jetbrains.kotlin.android` while AGP 9.4 has built-in Kotlin, and the Kotlin plugin refuses to apply. This is unrelated to the feed fix.
-- Applied the minimal AGP built-in Kotlin migration already used on the remote branches:
-  - removed the `org.jetbrains.kotlin.android` plugin from the root and app build files,
-  - replaced `android.kotlinOptions` with the top-level `kotlin.compilerOptions` block.
-- The second `gradle test` run after the build-config fix **passed**: `BUILD SUCCESSFUL`, all 18 unit tests compiled and ran with 0 failures (routes: 8, DM Reel guard: 6, UI shield: 4).
-- `gradle assembleDebug` **passed** (`BUILD SUCCESSFUL`). APK produced at `app/build/outputs/apk/debug/app-debug.apk` (about 11.9 MB).
+- **Custom native bottom bar** (`DeReelBottomBar.kt` + `MainActivity.kt`):
+  - Added 5-tab Instagram-style bottom bar: **DMs**, **Search**, **Explore**, **Activity**, **Profile** (no Home feed, no Reels).
+  - Custom outlined/filled Compose vector icons adapting to light/dark theme (including cutout crease on filled DM paper-plane and Explore compass).
+  - Automatically hidden on auth/login screens and synced to live WebView URL via `onCurrentUrlChanged`.
+- **Section-level anti-Reels & anti-feed shielding** (`InstagramRoutes.kt` + `InstagramUiShield.kt`):
+  - Blocked `/<username>/reels` and `/<username>/reels/*` inside profiles.
+  - Added `/notifications/` routing alongside `/accounts/activity/*` (Instagram redirects `/accounts/activity/` → `/notifications/` on mobile web).
+  - Replaced single-shot style observer with debounced `scheduleContentFilter()` so lazily rendered `/p/`, `/reel/`, `/reels/`, `/tv/`, and `main video` elements stay hidden across Search, Explore, Activity/Notifications, and Profile.
+  - Added calm inline banners in Explore and filtered Profile grids.
+  - Added dynamic own-profile URL discovery via `window.DeReelGuard.reportProfileUrl(...)` with strict validation in `InstagramRoutes.sanitizeProfileUrl(...)`.
+  - Added targeted DOM hiding for Instagram's duplicate mobile-web bottom nav bar and floating `"Use the app"` promo strip.
+- **WebView lifecycle fixes** (`InstagramWebView.kt` + `MainActivity.kt`):
+  - Fixed empty `restoreState()` blank-spinner bug (only saves non-empty state; falls back to `DM_INBOX` when restore is null/empty/blank/blocked).
+  - Fixed double `WebView.destroy()` (owned solely by `AndroidView.onRelease`; `DisposableEffect` only flushes cookies).
+- **Tests & CI**:
+  - Updated and expanded `InstagramRoutesTest.kt` (16 tests) and `InstagramUiShieldTest.kt` (7 tests).
+  - Added `retention-days: 7` to `.github/workflows/android.yml` artifact upload to prevent Actions storage buildup.
+  - Replaced stale `SPEC.md` (previously describing "Unplug") and outdated `PROGRESS.md` with accurate DeReel documentation.
 
-## Files edited
+## Verified On Device
 
-- `app/src/main/java/com/example/dmsonly/web/InstagramRoutes.kt`
-- `app/src/main/java/com/example/dmsonly/web/InstagramUiShield.kt`
-- `app/src/main/java/com/example/dmsonly/web/InstagramWebView.kt`
-- `app/src/main/java/com/example/dmsonly/web/InstagramWebViewClient.kt`
-- `app/src/test/java/com/example/dmsonly/web/InstagramRoutesTest.kt`
-- `README.md`
-- `build.gradle.kts` (AGP built-in Kotlin migration)
-- `app/build.gradle.kts` (AGP built-in Kotlin migration)
+Tested live on **Samsung Galaxy S21 FE (`SM-G990E`, Android 16)** over Wireless Debugging:
+- Cold launch succeeds cleanly with no blank spinner loop.
+- Login screen hides bottom bar and renders dark theme cleanly.
+- DMs (`/direct/inbox/`), Search (`/explore/search/`), Explore (`/explore/`), Activity (`/notifications/`), and Profile (`/syed424893/`, auto-discovered) all load with accurate tab highlighting, zero Home feed, zero Reels, and duplicate Instagram bottom nav bar hidden.
+- `"Use the app"` promo strip hiding widened to `r.bottom >= vh - 140` and re-verified.
 
-## Files created
+## Known Limitations
 
-- `app/src/main/java/com/example/dmsonly/web/DmReelNavigationGuard.kt`
-- `app/src/test/java/com/example/dmsonly/web/DmReelNavigationGuardTest.kt`
-- `app/src/test/java/com/example/dmsonly/web/InstagramUiShieldTest.kt`
-- `local.properties` (gitignored, local-only SDK path)
-- `PROGRESS.md` (this file)
-
-## Next step
-
-1. Install `app/build/outputs/apk/debug/app-debug.apk` on an Android device and verify against the live Instagram site:
-   - Feed, Explore, Reels, `/p/`, and `/tv/` links redirect to the DM inbox.
-   - A Reel shared in a DM opens, but vertical swipes and route changes cannot reach the generic Reels feed.
-   - DM threads, login/challenge screens, Stories, and Back navigation still work.
-2. Review the final diff.
-3. Remove or adjust `local.properties` if the temporary SDK path should not remain on this machine.
-4. Commit the changes if desired; nothing has been committed yet.
-
-## Remaining bugs / risks / pending features
-
-- **Build verification is complete:** `gradle test` passed all 18 tests and `gradle assembleDebug` produced the APK successfully. Real-device behavior against the live Instagram site is still unverified.
-- The project uses `compileSdk = 37` while the local SDK installed `android-37.0`; Gradle accepted it and auto-installed Build-Tools 36.0.0, so no SDK adjustment was needed.
-- The build surfaced a pre-existing deprecation warning for `WebSettings.databaseEnabled` in `InstagramWebView.kt`; it is unrelated to the fix and does not fail the build.
-- No real-device verification. The fix still needs testing against Instagram's current web UI.
-- Instagram DOM/routes change frequently; CSS selectors and route rules remain best-effort.
-- Blocking `/p/` and `/tv/` intentionally prevents opening shared feed posts/IGTV from DMs. This is consistent with the DMs-only goal but may surprise users.
-- Root `/` remains blocked. Closing a Story may redirect to the inbox rather than the Home feed; this is intentional to keep the feed inaccessible.
-- The pre-existing untracked file `app/src/main/res/drawable/ic_logo.xml` was not created by this work and was left untouched.
-- No commit has been made; all changes are in the working tree on `main`.
+- Instagram's web DOM and routes change periodically; selectors in `InstagramUiShield.kt` may need updates after future Instagram web changes.
+- Individual `/reel/<id>/` remains reachable only when opened from a DM thread (and pinned with vertical swipe blocking).

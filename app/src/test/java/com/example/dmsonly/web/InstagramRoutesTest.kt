@@ -2,6 +2,7 @@ package com.example.dmsonly.web
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,14 +29,15 @@ class InstagramRoutesTest {
     }
 
     @Test
-    fun peopleSearchAndProfileDestinationsRemainAccessible() {
+    fun peopleSearchExploreNotificationsAndProfileRemainAccessibleWithoutProfileReels() {
         val allowedRoutes = listOf(
             "https://www.instagram.com/explore/",
             "https://www.instagram.com/explore/search/",
             "https://www.instagram.com/explore/search/keyword/",
             "https://www.instagram.com/explore/search/people/",
+            "https://www.instagram.com/accounts/activity/",
+            "https://www.instagram.com/accounts/edit/",
             "https://www.instagram.com/username/",
-            "https://www.instagram.com/username/reels/",
             "https://www.instagram.com/profile-with-reels/"
         )
 
@@ -43,6 +45,11 @@ class InstagramRoutesTest {
             assertFalse("Should allow $url", InstagramRoutes.isBlocked(url))
             assertEquals(InstagramRoutes.Decision.Allow, InstagramRoutes.decide(url))
         }
+
+        // Reels tab inside any profile must also be blocked.
+        assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/username/reels/"))
+        assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/username/reels"))
+        assertTrue(InstagramRoutes.isBlocked("https://www.instagram.com/username/reels/tab/"))
     }
 
     @Test
@@ -128,5 +135,50 @@ class InstagramRoutesTest {
         assertTrue(InstagramRoutes.canRevealPage(
             "https://www.instagram.com/direct/inbox/", "https://www.instagram.com/direct/inbox/"
         ))
+    }
+
+    @Test
+    fun tabClassificationMatchesAllBottomBarSections() {
+        assertEquals(DeReelTab.DMS, InstagramRoutes.tabForUrl("https://www.instagram.com/direct/inbox/"))
+        assertEquals(DeReelTab.DMS, InstagramRoutes.tabForUrl("https://www.instagram.com/direct/t/99/"))
+        assertEquals(DeReelTab.SEARCH, InstagramRoutes.tabForUrl("https://www.instagram.com/explore/search/"))
+        assertEquals(DeReelTab.SEARCH, InstagramRoutes.tabForUrl("https://www.instagram.com/explore/search/keyword/"))
+        assertEquals(DeReelTab.EXPLORE, InstagramRoutes.tabForUrl("https://www.instagram.com/explore/"))
+        assertEquals(DeReelTab.NOTIFICATIONS, InstagramRoutes.tabForUrl("https://www.instagram.com/notifications/"))
+        assertEquals(DeReelTab.NOTIFICATIONS, InstagramRoutes.tabForUrl("https://www.instagram.com/accounts/activity/"))
+        assertEquals(DeReelTab.PROFILE, InstagramRoutes.tabForUrl("https://www.instagram.com/haseeb_97/"))
+        assertEquals(DeReelTab.PROFILE, InstagramRoutes.tabForUrl("https://www.instagram.com/accounts/edit/"))
+        assertNull(InstagramRoutes.tabForUrl("https://www.instagram.com/accounts/login/"))
+    }
+
+    @Test
+    fun profileUrlSanitizerRejectsReservedAndExternalUrls() {
+        assertEquals(
+            "https://www.instagram.com/syed_haseeb.97/",
+            InstagramRoutes.sanitizeProfileUrl("https://www.instagram.com/syed_haseeb.97/?hl=en")
+        )
+        assertNull(InstagramRoutes.sanitizeProfileUrl("https://www.instagram.com/reels/"))
+        assertNull(InstagramRoutes.sanitizeProfileUrl("https://www.instagram.com/explore/"))
+        assertNull(InstagramRoutes.sanitizeProfileUrl("https://www.instagram.com/direct/"))
+        assertNull(InstagramRoutes.sanitizeProfileUrl("https://www.instagram.com/accounts/"))
+        assertNull(InstagramRoutes.sanitizeProfileUrl("https://www.instagram.com/notifications/"))
+        assertNull(InstagramRoutes.sanitizeProfileUrl("https://www.instagram.com/a/b/"))
+        assertNull(InstagramRoutes.sanitizeProfileUrl("https://evil.example/user/"))
+    }
+
+    @Test
+    fun targetUrlForProfileUsesDiscoveredUrlOrEditFallback() {
+        assertEquals(
+            "https://www.instagram.com/accounts/edit/",
+            InstagramRoutes.targetUrlForTab(DeReelTab.PROFILE, null)
+        )
+        assertEquals(
+            "https://www.instagram.com/my_user/",
+            InstagramRoutes.targetUrlForTab(DeReelTab.PROFILE, "https://www.instagram.com/my_user/")
+        )
+        assertEquals(
+            InstagramRoutes.NOTIFICATIONS_URL,
+            InstagramRoutes.targetUrlForTab(DeReelTab.NOTIFICATIONS, null)
+        )
     }
 }

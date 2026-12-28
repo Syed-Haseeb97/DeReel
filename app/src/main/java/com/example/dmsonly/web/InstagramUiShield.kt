@@ -6,8 +6,9 @@ import android.webkit.WebView
  * DOM/CSS shielding is deliberately isolated here.
  *
  * URL-level blocking in InstagramRoutes/WebViewClient remains authoritative;
- * this shield blanks a blocked Home document and prevents a Home-backed Story
- * from exposing feed content underneath it.
+ * this shield blanks blocked Home/Reels/feed documents, strips Reels and feed
+ * post cards inside Explore, Search, Notifications, and Profile sections, and
+ * discovers the signed-in user's profile URL for the native bottom bar.
  */
 object InstagramUiShield {
 
@@ -23,6 +24,8 @@ object InstagramUiShield {
             """a[href^="/?"]""",
             """a[href="https://www.instagram.com/"]""",
             """a[href^="/reels"]""",
+            """a[href*="/reels/"]""",
+            """a[href$="/reels"]""",
             """a[href^="/feed"]""",
             """a[aria-label="Home"]""",
             """a[aria-label="Reels"]""",
@@ -38,6 +41,15 @@ object InstagramUiShield {
         ).joinToString(",\n") + " { visibility: hidden !important; pointer-events: none !important; }\n" +
             "html[data-dms-only-home=\"true\"] { overflow: hidden !important; }\n" +
             "html[data-dms-only-search=\"true\"] [data-dms-search-filtered=\"true\"] { display: none !important; }\n" +
+            "html[data-dms-only-explore=\"true\"] [data-dms-search-filtered=\"true\"] { display: none !important; }\n" +
+            "html[data-dms-only-activity=\"true\"] [data-dms-search-filtered=\"true\"] { display: none !important; }\n" +
+            "html[data-dms-only-profile=\"true\"] [data-dms-search-filtered=\"true\"] { display: none !important; }\n" +
+            "html[data-dms-only-search=\"true\"] main video,\n" +
+            "html[data-dms-only-explore=\"true\"] main video,\n" +
+            "html[data-dms-only-activity=\"true\"] main video,\n" +
+            "html[data-dms-only-profile=\"true\"] main video { display: none !important; }\n" +
+            "[data-dms-chrome-hidden=\"true\"] { display: none !important; }\n" +
+            "#dms-only-calm-banner { margin: 16px; padding: 14px 16px; border-radius: 12px; background: rgba(128,128,128,0.12); color: inherit; font-size: 13px; line-height: 1.4; text-align: center; }\n" +
             "html[data-dms-dm-reel=\"true\"] { overscroll-behavior: none !important; }"
 
         val segments = InstagramRoutes.BLOCKED_FIRST_SEGMENTS
@@ -73,7 +85,13 @@ object InstagramUiShield {
   var SAFE_BACK_URL = "__SAFE_BACK_URL__";
   var BLOCKED_FIRST_SEGMENTS = [__BLOCKED_SEGMENTS__];
   var FEED_HOSTS = [__FEED_HOSTS__];
+  var RESERVED_SEGMENTS = [
+    "accounts", "challenge", "checkpoint", "consent", "direct", "explore",
+    "feed", "home", "legal", "notifications", "oauth", "p", "reel", "reels", "stories",
+    "timeline", "tv", "web"
+  ];
   var STYLE_ID = "dms-only-shield-style";
+  var BANNER_ID = "dms-only-calm-banner";
   var CSS = __CSS__;
   var lastRoutePath = location.pathname;
   var observedRoutes = [location.href];
@@ -81,6 +99,7 @@ object InstagramUiShield {
   var dmReelContextActive = false;
   var lastDmReelUrl = null;
   var dmReelOriginUrl = null;
+  var reportedProfileUrl = null;
 
   try {
     var referrer = new URL(document.referrer);
@@ -98,19 +117,51 @@ object InstagramUiShield {
     return value || "/";
   }
 
+  function pathSegments(path) {
+    return normalizedPath(path).replace(/^\//, "").split("/").filter(Boolean);
+  }
+
   function isBlockedPath(path) {
     var normalized = normalizedPath(path);
     if (normalized === "/") return true;
-    var first = normalized.replace(/^\//, "").split("/")[0];
+    var parts = pathSegments(normalized);
+    var first = parts[0] || "";
+    var second = parts[1] || "";
     try { first = decodeURIComponent(first); } catch (e) {}
-    if (first.toLowerCase() === "explore") return !isPeopleSearchPath(normalized);
-    return BLOCKED_FIRST_SEGMENTS.indexOf(first.toLowerCase()) !== -1;
+    try { second = decodeURIComponent(second); } catch (e) {}
+    first = first.toLowerCase();
+    second = second.toLowerCase();
+    if (first === "explore") return !isPeopleSearchPath(normalized);
+    if (BLOCKED_FIRST_SEGMENTS.indexOf(first) !== -1) return true;
+    if (second === "reels" && RESERVED_SEGMENTS.indexOf(first) === -1) return true;
+    return false;
   }
 
   function isPeopleSearchPath(path) {
     var normalized = normalizedPath(path).toLowerCase();
     return normalized === "/explore" || normalized === "/explore/search" ||
       normalized.indexOf("/explore/search/") === 0;
+  }
+
+  function isExploreRootPath(path) {
+    return normalizedPath(path).toLowerCase() === "/explore";
+  }
+
+  function isActivityPath(path) {
+    var normalized = normalizedPath(path).toLowerCase();
+    return normalized === "/notifications" || normalized.indexOf("/notifications/") === 0 ||
+      normalized === "/accounts/activity" || normalized.indexOf("/accounts/activity/") === 0;
+  }
+
+  function isProfilePagePath(path) {
+    var parts = pathSegments(path);
+    if (parts.length === 0) return false;
+    var first = parts[0].toLowerCase();
+    if (RESERVED_SEGMENTS.indexOf(first) !== -1) return false;
+    if (parts.length === 1) return true;
+    var second = parts[1].toLowerCase();
+    return parts.length === 2 && (second === "tagged" || second === "saved" ||
+      second === "followers" || second === "following");
   }
 
   function isStoryPath(path) {
@@ -132,26 +183,161 @@ object InstagramUiShield {
     return isBlockedPath(normalized) || normalized === "/reel" || normalized.indexOf("/reel/") === 0;
   }
 
+  function setRootFlag(root, attr, active) {
+    if (active) {
+      if (root.getAttribute(attr) !== "true") root.setAttribute(attr, "true");
+    } else if (root.hasAttribute(attr)) {
+      root.removeAttribute(attr);
+    }
+  }
+
+  function updateCalmBanner(message) {
+    var existing = document.getElementById(BANNER_ID);
+    if (!message) {
+      if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+      return;
+    }
+    var main = document.querySelector("main") || document.body;
+    if (!main) return;
+    if (existing) {
+      if (existing.textContent !== message) existing.textContent = message;
+      return;
+    }
+    var banner = document.createElement("div");
+    banner.id = BANNER_ID;
+    banner.textContent = message;
+    main.appendChild(banner);
+  }
+
+  function reportProfileUrl(raw) {
+    if (!raw || !window.DeReelGuard || typeof window.DeReelGuard.reportProfileUrl !== "function") return;
+    try {
+      var u = new URL(String(raw), location.href);
+      if (FEED_HOSTS.indexOf(u.hostname.toLowerCase()) === -1) return;
+      var parts = pathSegments(u.pathname);
+      if (parts.length !== 1) return;
+      var username = parts[0];
+      if (!username || RESERVED_SEGMENTS.indexOf(username.toLowerCase()) !== -1) return;
+      if (!/^[A-Za-z0-9._]{1,30}$/.test(username)) return;
+      var canonical = "https://www.instagram.com/" + username + "/";
+      if (canonical === reportedProfileUrl) return;
+      reportedProfileUrl = canonical;
+      window.DeReelGuard.reportProfileUrl(canonical);
+    } catch (e) {}
+  }
+
+  function discoverOwnProfileUrl() {
+    var path = normalizedPath(location.pathname).toLowerCase();
+    if (path === "/accounts/edit") {
+      var usernameInput = document.querySelector('input[name="username"]');
+      if (usernameInput && usernameInput.value) {
+        reportProfileUrl("https://www.instagram.com/" + usernameInput.value.trim() + "/");
+        return;
+      }
+    }
+    var profileLink = document.querySelector(
+      'a[aria-label="Profile"][href], nav a[aria-label*="profile" i][href]'
+    );
+    if (profileLink) {
+      reportProfileUrl(profileLink.getAttribute("href"));
+      return;
+    }
+    var navLinks = document.querySelectorAll('a[href^="/"]');
+    for (var i = 0; i < navLinks.length; i++) {
+      var link = navLinks[i];
+      if (link.querySelector && link.querySelector('img[alt*="profile picture" i]')) {
+        var href = link.getAttribute("href");
+        var parts = pathSegments(href);
+        if (parts.length === 1 && RESERVED_SEGMENTS.indexOf(parts[0].toLowerCase()) === -1) {
+          reportProfileUrl(href);
+          return;
+        }
+      }
+    }
+  }
+
+  function markFiltered(el) {
+    if (el && el.getAttribute("data-dms-search-filtered") !== "true") {
+      el.setAttribute("data-dms-search-filtered", "true");
+    }
+  }
+
+  function hideDuplicateInstagramBottomChrome() {
+    var vh = window.innerHeight || 0;
+    var vw = window.innerWidth || 0;
+    if (!vh || !vw) return;
+    document.querySelectorAll("div, nav").forEach(function (el) {
+      if (el.getAttribute("data-dms-chrome-hidden") === "true") return;
+      var cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+      if (!cs || (cs.position !== "fixed" && cs.position !== "sticky")) return;
+      var r = el.getBoundingClientRect();
+      if (r.bottom < vh - 140 || r.height < 20 || r.height > 100 || r.width < vw * 0.6) return;
+
+      var isBottomTabBar = r.bottom >= vh - 24 &&
+        el.querySelector('a[href="/"], svg[aria-label="Home"]') &&
+        el.querySelector('a[href^="/explore"], svg[aria-label="Explore"]') &&
+        el.querySelector('a[href^="/reels"], svg[aria-label="Reels"]');
+
+      var text = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+      var isUseAppBanner = el.querySelector('svg[aria-label="Close"]') &&
+        (text.indexOf("use the app") !== -1 || text.indexOf("u e the app") !== -1);
+
+      if (isBottomTabBar || isUseAppBanner) {
+        el.setAttribute("data-dms-chrome-hidden", "true");
+      }
+    });
+  }
+
   function applySearchContentFilter() {
     var root = document.documentElement;
     if (!root) return;
-    var active = isPeopleSearchPath(location.pathname);
-    if (active) root.setAttribute("data-dms-only-search", "true");
-    else root.removeAttribute("data-dms-only-search");
+    var path = location.pathname;
+    var searchActive = isPeopleSearchPath(path);
+    var exploreActive = isExploreRootPath(path);
+    var activityActive = isActivityPath(path);
+    var profileActive = isProfilePagePath(path);
+
+    setRootFlag(root, "data-dms-only-search", searchActive);
+    setRootFlag(root, "data-dms-only-explore", exploreActive);
+    setRootFlag(root, "data-dms-only-activity", activityActive);
+    setRootFlag(root, "data-dms-only-profile", profileActive);
 
     document.querySelectorAll('[data-dms-search-filtered="true"]').forEach(function (item) {
       item.removeAttribute("data-dms-search-filtered");
     });
-    if (!active) return;
-    document.querySelectorAll("a[href]").forEach(function (anchor) {
-      try {
-        var target = new URL(anchor.href, location.href);
-        if (FEED_HOSTS.indexOf(target.hostname.toLowerCase()) === -1 ||
-            !isSearchContentPath(target.pathname)) return;
-        var card = anchor.closest('[role="gridcell"], article, [role="article"]') || anchor;
-        card.setAttribute("data-dms-search-filtered", "true");
-      } catch (e) {}
-    });
+
+    var filteredCount = 0;
+    if (searchActive || exploreActive || activityActive || profileActive) {
+      document.querySelectorAll("a[href]").forEach(function (anchor) {
+        try {
+          var target = new URL(anchor.href, location.href);
+          if (FEED_HOSTS.indexOf(target.hostname.toLowerCase()) === -1) return;
+          if (!isSearchContentPath(target.pathname)) return;
+          var card = anchor.closest('[role="gridcell"], article, [role="article"]') || anchor;
+          markFiltered(card);
+          filteredCount++;
+        } catch (e) {}
+      });
+
+      if (searchActive || exploreActive || profileActive) {
+        document.querySelectorAll("main video").forEach(function (video) {
+          var card = video.closest('[role="gridcell"], article, [role="article"]') || video;
+          markFiltered(card);
+          filteredCount++;
+        });
+      }
+    }
+
+    if (exploreActive) {
+      updateCalmBanner("Feed and Reels are hidden in Explore. Use Search to find people.");
+    } else if (profileActive && filteredCount > 0) {
+      updateCalmBanner("Posts and Reels grids are hidden to keep DeReel distraction-free.");
+    } else {
+      updateCalmBanner(null);
+    }
+
+    hideDuplicateInstagramBottomChrome();
+    discoverOwnProfileUrl();
   }
 
   function isDirectPath(path) {
@@ -321,19 +507,19 @@ object InstagramUiShield {
     root.appendChild(style);
   }
 
-  var stylePending = false;
-  function scheduleStyle() {
-    if (stylePending || document.getElementById(STYLE_ID)) return;
-    stylePending = true;
+  var filterPending = false;
+  function scheduleContentFilter() {
+    if (filterPending) return;
+    filterPending = true;
     setTimeout(function () {
-      stylePending = false;
+      filterPending = false;
       installStyle();
       applySearchContentFilter();
-    }, 100);
+    }, 120);
   }
 
   if (document.documentElement) {
-    new MutationObserver(scheduleStyle).observe(
+    new MutationObserver(scheduleContentFilter).observe(
       document.documentElement,
       { childList: true, subtree: true }
     );
