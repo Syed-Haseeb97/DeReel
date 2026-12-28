@@ -5,6 +5,35 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+fun gitOutput(vararg args: String, fallback: String): String = runCatching {
+    val process = ProcessBuilder(*args)
+        .directory(rootProject.projectDir)
+        .redirectErrorStream(true)
+        .start()
+    val output = process.inputStream.bufferedReader().readText().trim()
+    if (process.waitFor() == 0 && output.isNotBlank()) output else fallback
+}.getOrDefault(fallback)
+
+val rawGitTag = gitOutput("git", "describe", "--tags", "--abbrev=0", fallback = "v0.2.0")
+val resolvedVersionName = rawGitTag
+    .removePrefix("v")
+    .removeSuffix("-latest")
+    .ifBlank { "0.2.0" }
+val resolvedVersionCode = gitOutput("git", "rev-list", "--count", "HEAD", fallback = "2")
+    .toIntOrNull()
+    ?.coerceAtLeast(1)
+    ?: 2
+
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val updateRepo = (
+    localProperties.getProperty("updateRepo")
+        ?: System.getenv("DEREEL_UPDATE_REPO")
+        ?: "Syed-Haseeb97/DeReel"
+    ).trim()
+
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
@@ -12,6 +41,7 @@ if (keystorePropertiesFile.exists()) {
 }
 val hasReleaseKeystore = keystorePropertiesFile.exists()
 val ciDebugKeystore = rootProject.file("app/ci-debug.keystore")
+
 android {
     namespace = "com.example.dmsonly"
     compileSdk = 37
@@ -20,8 +50,9 @@ android {
         applicationId = "com.example.dmsonly"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
     }
 
     signingConfigs {
@@ -65,7 +96,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     packaging {
         resources {

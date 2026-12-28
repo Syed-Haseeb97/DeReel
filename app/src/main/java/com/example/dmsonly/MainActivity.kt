@@ -9,20 +9,32 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.example.dmsonly.update.AppUpdater
+import com.example.dmsonly.update.UpdateState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -130,6 +142,16 @@ private fun DeReelApp(
     var showHome by rememberSaveable { mutableStateOf(false) }
     var storyOpenedFromHome by rememberSaveable { mutableStateOf(false) }
     var stories by remember { mutableStateOf<List<StoryTrayItem>>(emptyList()) }
+    var updateState by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        updateState = AppUpdater.checkAndDownloadSilently(
+            context = context.applicationContext,
+            currentVersion = BuildConfig.VERSION_NAME,
+            repo = BuildConfig.UPDATE_REPO,
+        )
+    }
 
     val isAuthScreen = InstagramRoutes.isAuthFlowUrl(currentUrl)
     val selectedTab = if (showHome) DeReelTab.HOME else InstagramRoutes.tabForUrl(currentUrl, ownProfileUrl)
@@ -300,6 +322,20 @@ private fun DeReelApp(
                     },
                 )
             }
+
+            // Shown only after a silent background download completes (zero progress bar).
+            val readyUpdate = updateState as? UpdateState.Ready
+            if (readyUpdate != null) {
+                UpdateReadyBanner(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    onRestartClick = {
+                        val activity = context as? ComponentActivity ?: return@UpdateReadyBanner
+                        AppUpdater.launchInstallAndRestart(activity, readyUpdate.apkFile)
+                    },
+                )
+            }
         }
     }
 
@@ -338,6 +374,50 @@ private fun DeReelApp(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun UpdateReadyBanner(
+    onRestartClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 6.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "The app has been updated, click to restart",
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Button(
+                onClick = onRestartClick,
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                Text(
+                    text = "Restart",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
     }
 }
 
