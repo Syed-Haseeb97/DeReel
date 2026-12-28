@@ -1,5 +1,11 @@
 package com.example.dmsonly.ui
 
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.net.Uri
+import android.view.Surface
+import android.view.TextureView
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,23 +31,29 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.example.dmsonly.R
 
 /**
@@ -94,7 +106,7 @@ fun DeReelOnboardingScreen(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.Start,
         ) {
-            // Atmospheric sunset horizon artwork blending seamlessly into OLED black
+            // Atmospheric sunset horizon loop blending seamlessly into OLED black
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -104,6 +116,9 @@ fun DeReelOnboardingScreen(
                     painter = painterResource(id = R.drawable.onboarding_hero),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                OnboardingLoopVideo(
                     modifier = Modifier.fillMaxSize(),
                 )
                 Box(
@@ -243,4 +258,96 @@ fun DeReelOnboardingScreen(
             }
         }
     }
+}
+
+/**
+ * Lightweight muted looping background video backed by a TextureView so Compose
+ * alpha fades, rounded clips, and overlay badges composite cleanly above it.
+ * Falls back silently to the static onboarding_hero drawable underneath if playback fails.
+ */
+@Composable
+private fun OnboardingLoopVideo(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var isVideoReady by remember { mutableStateOf(false) }
+    val playerHolder = remember {
+        object {
+            var player: MediaPlayer? = null
+            var surface: Surface? = null
+            fun release() {
+                runCatching { player?.stop() }
+                runCatching { player?.release() }
+                player = null
+                runCatching { surface?.release() }
+                surface = null
+            }
+        }
+    }
+
+    DisposableEffect(context) {
+        val activity = context as? ComponentActivity
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> runCatching {
+                    playerHolder.player?.let { if (!it.isPlaying) it.start() }
+                }
+                Lifecycle.Event.ON_PAUSE -> runCatching {
+                    playerHolder.player?.let { if (it.isPlaying) it.pause() }
+                }
+                else -> Unit
+            }
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose {
+            activity?.lifecycle?.removeObserver(observer)
+            playerHolder.release()
+        }
+    }
+
+    AndroidView(
+        modifier = modifier.alpha(if (isVideoReady) 1f else 0f),
+        factory = { ctx ->
+            TextureView(ctx).apply {
+                isOpaque = false
+                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(
+                        st: SurfaceTexture,
+                        width: Int,
+                        height: Int,
+                    ) {
+                        runCatching {
+                            val surface = Surface(st)
+                            playerHolder.surface = surface
+                            val uri = Uri.parse("android.resource://${ctx.packageName}/${R.raw.onboarding_loop}")
+                            MediaPlayer().apply {
+                                setSurface(surface)
+                                setDataSource(ctx, uri)
+                                isLooping = true
+                                setVolume(0f, 0f)
+                                setOnPreparedListener { mp ->
+                                    isVideoReady = true
+                                    mp.start()
+                                }
+                                prepareAsync()
+                                playerHolder.player = this
+                            }
+                        }
+                    }
+
+                    override fun onSurfaceTextureSizeChanged(
+                        st: SurfaceTexture,
+                        width: Int,
+                        height: Int,
+                    ) = Unit
+
+                    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                        playerHolder.release()
+                        isVideoReady = false
+                        return true
+                    }
+
+                    override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+                }
+            }
+        },
+    )
 }
