@@ -6,6 +6,13 @@ Custom Instagram-style distraction-free bottom bar, section-level Reels/feed shi
 
 ## Completed
 
+- **Home dashboard, onboarding & remote daily facts** (no fake streak / 7-dots):
+  - Added polished OLED one-time onboarding (`OnboardingScreen.kt`) collecting name and age (`13–99`) strictly on-device, editable later via `⋮ → Edit name & age`.
+  - Added local-only `DeReelStatsStore.kt` tracking active foreground DeReel minutes (flushed every 15s + on `ON_PAUSE`), real blocked Reel/feed/inline-DM-swipe **Shield Saves** (debounced in both JS and Kotlin), estimated time reclaimed vs. age-bracket daily benchmark (`13–17`: 210m, `18–24`: 180m, `25–34`: 135m, `35+`: 105m), and honest focus grade (`A+`..`D`).
+  - Added `DailyContent.kt`: exact time-aware greetings across all 7 buckets (Early morning, Morning, Afternoon, Evening, Night, Late night, Any time) + age-tailored rotating daily fact card (14 bundled offline facts + silent 24h remote sync from `https://dereel-4of.pages.dev/facts.json` + automatic hyphen/en-dash age bracket matching).
+  - Added `WeeklyReceiptExporter.kt` generating a 1080×1350 pure-black PNG receipt card shared via Android share sheet (`FileProvider`).
+  - Wired `reportShieldSave()` in `InstagramUiShield.kt` (`lockInlineDmReelScrollers()`, blocked vertical swipes, blocked route redirects, blocked `popstate`) and `onShieldSave` in `InstagramWebViewClient.kt` / `InstagramWebView.kt` (skipping intentional Story-close redirects).
+  - Added `DailyContentTest.kt` and expanded `InstagramUiShieldTest.kt`.
 - **Native Stories tray & Back-to-Home navigation**:
   - Added `StoryTrayModels.kt` (`StoryTrayItem`, `StoryTrayParser`), native horizontal Stories row on `DeReelHomeScreen` (unseen sunset rings, Close Friends green rings, seen gray rings, cached HTTPS avatars + initials fallback, refresh button), and session-scoped `fetchStoriesTray()` in `InstagramUiShield.kt` (`api/v1/feed/reels_tray/`, never loads `/`).
   - Added `InstagramRoutes.isTopLevelSectionUrl()` and `onStoryClosedToHome` so pressing Back from any top-level section (DM inbox, Search, Activity, own Profile) or closing a Story opened from Home jumps straight to Home.

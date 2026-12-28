@@ -104,6 +104,18 @@ object InstagramUiShield {
   var reportedProfileUrl = null;
   var lastStoriesFetchAt = 0;
   var storiesFetchInFlight = false;
+  var lastShieldSaveAt = 0;
+
+  function reportShieldSave() {
+    var now = Date.now();
+    if (now - lastShieldSaveAt < 1000) return;
+    lastShieldSaveAt = now;
+    try {
+      if (window.DeReelGuard && typeof window.DeReelGuard.reportShieldSave === "function") {
+        window.DeReelGuard.reportShieldSave();
+      }
+    } catch (e) {}
+  }
 
   try {
     var referrer = new URL(document.referrer);
@@ -345,6 +357,10 @@ object InstagramUiShield {
 
       el.setAttribute("data-dms-inline-reel-lock", "true");
       if (el.scrollTop !== 0) el.scrollTop = 0;
+      if (!el.__dmsShieldReported) {
+        el.__dmsShieldReported = true;
+        reportShieldSave();
+      }
 
       // Hide every slide/container after the very first shared Reel.
       var kids = el.children;
@@ -568,10 +584,12 @@ object InstagramUiShield {
       }
       if (isIndividualReelPath(target.pathname)) {
         if (!dmReelContextActive) {
+          reportShieldSave();
           goInbox();
           return true;
         }
         if (!sameIndividualReel(target.href, lastDmReelUrl)) {
+          reportShieldSave();
           returnToDmConversation();
           return true;
         }
@@ -579,17 +597,20 @@ object InstagramUiShield {
         return false;
       }
       if (dmReelContextActive && isFeedEscapePath(target.pathname)) {
+        reportShieldSave();
         returnToDmConversation();
         return true;
       }
       if (isStoryPath(target.pathname) && isBlockedPath(lastRoutePath)) {
         var root = document.documentElement;
         if (root) root.setAttribute("data-dms-only-home", "true");
+        reportShieldSave();
         goInbox();
         return true;
       }
       if (dmReelContextActive) clearDmReelContext();
       if (isBlockedUrl(target.href)) {
+        reportShieldSave();
         goInbox();
         return true;
       }
@@ -801,6 +822,7 @@ object InstagramUiShield {
           ? event.target.closest('[data-dms-inline-reel-lock="true"]')
           : null;
         if (locked && locked.scrollTop !== 0) locked.scrollTop = 0;
+        reportShieldSave();
         return;
       }
     }
@@ -812,6 +834,7 @@ object InstagramUiShield {
     if (event.cancelable) event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
+    reportShieldSave();
     returnToDmConversation();
   }, { capture: true, passive: false });
 
@@ -821,6 +844,7 @@ object InstagramUiShield {
       if (event.cancelable) event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
+      reportShieldSave();
       return;
     }
     if (!dmReelContextActive || !isIndividualReelPath(location.pathname) ||
@@ -828,6 +852,7 @@ object InstagramUiShield {
     if (event.cancelable) event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
+    reportShieldSave();
     returnToDmConversation();
   }, { capture: true, passive: false });
 
@@ -851,6 +876,7 @@ object InstagramUiShield {
       observedRouteIndex = observedRoutes.length - 1;
     }
     if (isBlockedUrl(currentUrl)) {
+      reportShieldSave();
       var root = document.documentElement;
       if (root) root.setAttribute("data-dms-only-home", "true");
       location.replace(SAFE_BACK_URL);

@@ -40,6 +40,8 @@ class InstagramUiShieldTest {
         assertTrue(script.contains("normalized === \"/notifications\""))
         assertTrue(script.contains("data-dms-chrome-hidden"))
         assertTrue(script.contains("window.DeReelGuard.reportProfileUrl"))
+        assertTrue(script.contains("window.DeReelGuard.reportShieldSave"))
+        assertTrue(script.contains("function reportShieldSave()"))
         assertTrue(script.contains("function scheduleContentFilter()"))
         assertTrue(script.contains("main video"))
     }

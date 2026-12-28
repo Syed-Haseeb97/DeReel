@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.example.dmsonly.update.AppUpdater
 import com.example.dmsonly.update.UpdateState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -49,9 +50,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.example.dmsonly.data.DailyFactsProvider
+import com.example.dmsonly.data.DeReelStatsStore
+import com.example.dmsonly.data.TimeGreeting
 import com.example.dmsonly.ui.DeReelBottomBar
 import com.example.dmsonly.ui.DeReelHomeScreen
+import com.example.dmsonly.ui.DeReelOnboardingScreen
+import com.example.dmsonly.ui.WeeklyReceiptExporter
 import com.example.dmsonly.ui.theme.DeReelTheme
+import kotlinx.coroutines.delay
+import java.util.Calendar
 import com.example.dmsonly.web.DeReelTab
 import com.example.dmsonly.web.InstagramBackNavigation
 import com.example.dmsonly.web.InstagramLanguagePreferences
@@ -144,6 +154,81 @@ private fun DeReelApp(
     var stories by remember { mutableStateOf<List<StoryTrayItem>>(emptyList()) }
     var updateState by remember { mutableStateOf<UpdateState>(UpdateState.Idle) }
     val context = LocalContext.current
+    val statsStore = remember(context) { DeReelStatsStore(context) }
+    var userProfile by remember { mutableStateOf(statsStore.getUserProfile()) }
+    var editingProfile by rememberSaveable { mutableStateOf(false) }
+    var statsVersion by remember { mutableIntStateOf(0) }
+    var remoteFacts by remember { mutableStateOf(DailyFactsProvider.loadCachedRemoteFacts(context)) }
+    var isAppResumed by remember { mutableStateOf(false) }
+    val sessionTracker = remember {
+        object {
+            var startedMs: Long = 0L
+            fun flush(store: DeReelStatsStore, keepRunning: Boolean): Boolean {
+                if (startedMs <= 0L) return false
+                val now = System.currentTimeMillis()
+                val delta = (now - startedMs).coerceIn(0L, 6L * 60L * 60L * 1000L)
+                startedMs = if (keepRunning) now else 0L
+                if (delta > 0L) {
+                    store.addForegroundMillis(delta)
+                    return true
+                }
+                return false
+            }
+        }
+    }
+
+    // Track real active foreground time on DeReel (flushed on pause and every 15s while active).
+    DisposableEffect(context) {
+        val activity = context as? ComponentActivity
+        if (activity == null) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> {
+                        isAppResumed = true
+                        sessionTracker.startedMs = System.currentTimeMillis()
+                    }
+                    Lifecycle.Event.ON_PAUSE -> {
+                        isAppResumed = false
+                        if (sessionTracker.flush(statsStore, keepRunning = false)) {
+                            statsVersion++
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            activity.lifecycle.addObserver(observer)
+            if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                isAppResumed = true
+                sessionTracker.startedMs = System.currentTimeMillis()
+            }
+            onDispose {
+                isAppResumed = false
+                if (sessionTracker.flush(statsStore, keepRunning = false)) {
+                    statsVersion++
+                }
+                activity.lifecycle.removeObserver(observer)
+            }
+        }
+    }
+
+    LaunchedEffect(isAppResumed) {
+        if (!isAppResumed) return@LaunchedEffect
+        while (true) {
+            delay(15_000L)
+            if (sessionTracker.flush(statsStore, keepRunning = true)) {
+                statsVersion++
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val synced = DailyFactsProvider.syncRemoteFactsIfStale(context.applicationContext)
+        if (synced.isNotEmpty()) {
+            remoteFacts = synced
+        }
+    }
 
     LaunchedEffect(Unit) {
         updateState = AppUpdater.checkAndDownloadSilently(
@@ -154,7 +239,8 @@ private fun DeReelApp(
     }
 
     val isAuthScreen = InstagramRoutes.isAuthFlowUrl(currentUrl)
-    val isHomeVisible = showHome && !isAuthScreen
+    val isOnboardingVisible = userProfile == null || editingProfile
+    val isHomeVisible = !isOnboardingVisible && showHome && !isAuthScreen
     val selectedTab = if (isHomeVisible) DeReelTab.HOME else InstagramRoutes.tabForUrl(currentUrl, ownProfileUrl)
 
     LaunchedEffect(isHomeVisible) {
@@ -168,7 +254,11 @@ private fun DeReelApp(
 
     SideEffect {
         onRegisterBackHandler {
-            if (isHomeVisible) return@onRegisterBackHandler false
+            if (editingProfile && userProfile != null) {
+                editingProfile = false
+                return@onRegisterBackHandler true
+            }
+            if (isOnboardingVisible || isHomeVisible) return@onRegisterBackHandler false
             val wv = webView ?: run {
                 showHome = true
                 return@onRegisterBackHandler true
@@ -196,7 +286,7 @@ private fun DeReelApp(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (!isAuthScreen) {
+            if (!isAuthScreen && !isOnboardingVisible) {
                 DeReelBottomBar(
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
@@ -267,6 +357,11 @@ private fun DeReelApp(
                             showHome = true
                         }
                     },
+                    onShieldSave = {
+                        if (statsStore.recordShieldSave()) {
+                            statsVersion++
+                        }
+                    },
                 )
 
                 if (isLoading && !isHomeVisible) {
@@ -293,10 +388,44 @@ private fun DeReelApp(
                 }
             }
 
-            if (isHomeVisible) {
+            if (isOnboardingVisible) {
+                DeReelOnboardingScreen(
+                    initialName = userProfile?.name.orEmpty(),
+                    initialAge = userProfile?.age?.toString().orEmpty(),
+                    isEditing = userProfile != null,
+                    onSubmit = { name, age ->
+                        statsStore.saveUserProfile(name, age)
+                        userProfile = statsStore.getUserProfile()
+                        editingProfile = false
+                        statsVersion++
+                    },
+                )
+            } else if (isHomeVisible) {
+                val profile = userProfile
+                val activeName = profile?.name.orEmpty()
+                val activeAge = profile?.age ?: 22
+                val todayStats = remember(statsVersion, activeAge) {
+                    statsStore.todayStats(activeAge)
+                }
+                val weeklyReceipt = remember(statsVersion, activeAge) {
+                    statsStore.weeklyReceipt(activeAge)
+                }
+                val dayOfYear = remember(statsVersion) {
+                    Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+                }
+                val greeting = remember(statsVersion, activeName) {
+                    TimeGreeting.currentGreeting(activeName)
+                }
+                val dailyFact = remember(dayOfYear, activeAge, remoteFacts) {
+                    DailyFactsProvider.factForDate(dayOfYear, activeAge, remoteFacts)
+                }
                 DeReelHomeScreen(
                     stories = stories,
                     isLoggedIn = true,
+                    greeting = greeting,
+                    todayStats = todayStats,
+                    dailyFact = dailyFact,
+                    weeklyReceipt = weeklyReceipt,
                     onStoryClick = { item ->
                         errorMessage = null
                         storyOpenedFromHome = true
@@ -312,6 +441,12 @@ private fun DeReelApp(
                             "window.__DM_ONLY_FETCH_STORIES__ && window.__DM_ONLY_FETCH_STORIES__(true)",
                             null
                         )
+                    },
+                    onShareWeeklyReceipt = {
+                        WeeklyReceiptExporter.shareReceipt(context, activeName, weeklyReceipt)
+                    },
+                    onEditProfile = {
+                        editingProfile = true
                     },
                     onRefreshSession = {
                         errorMessage = null

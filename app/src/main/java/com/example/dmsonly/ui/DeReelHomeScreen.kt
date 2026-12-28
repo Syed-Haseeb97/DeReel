@@ -22,11 +22,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -35,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +62,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.dmsonly.R
+import com.example.dmsonly.data.DailyFact
+import com.example.dmsonly.data.DeReelMetrics
+import com.example.dmsonly.data.TodayStats
+import com.example.dmsonly.data.WeeklyReceipt
 import com.example.dmsonly.web.StoryTrayItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -81,8 +91,14 @@ private object StoryAvatarCache {
 fun DeReelHomeScreen(
     stories: List<StoryTrayItem>,
     isLoggedIn: Boolean,
+    greeting: String,
+    todayStats: TodayStats,
+    dailyFact: DailyFact,
+    weeklyReceipt: WeeklyReceipt,
     onStoryClick: (StoryTrayItem) -> Unit,
     onRefreshStories: () -> Unit,
+    onShareWeeklyReceipt: () -> Unit,
+    onEditProfile: () -> Unit,
     onRefreshSession: () -> Unit,
     onClearSession: () -> Unit,
     modifier: Modifier = Modifier,
@@ -152,6 +168,13 @@ fun DeReelHomeScreen(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
                         DropdownMenuItem(
+                            text = { Text("Edit name & age") },
+                            onClick = {
+                                showMenu = false
+                                onEditProfile()
+                            },
+                        )
+                        DropdownMenuItem(
                             text = { Text("Refresh Instagram") },
                             onClick = {
                                 showMenu = false
@@ -169,20 +192,363 @@ fun DeReelHomeScreen(
                 }
             }
 
-            if (isLoggedIn) {
-                StoriesSection(
-                    stories = stories,
-                    onStoryClick = onStoryClick,
-                    onRefreshStories = onRefreshStories,
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    text = greeting,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-0.4).sp,
+                    lineHeight = 27.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                )
+
+                if (isLoggedIn) {
+                    StoriesSection(
+                        stories = stories,
+                        onStoryClick = onStoryClick,
+                        onRefreshStories = onRefreshStories,
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    TodayFocusCard(todayStats = todayStats)
+                    DailyFactCard(
+                        fact = dailyFact,
+                        ageBracketLabel = todayStats.ageBracketLabel,
+                    )
+                    WeeklyReceiptCard(
+                        receipt = weeklyReceipt,
+                        onShareClick = onShareWeeklyReceipt,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayFocusCard(todayStats: TodayStats) {
+    val benchmark = todayStats.ageBenchmarkMinutes.coerceAtLeast(1)
+    val rawRatio = todayStats.deReelMinutes.toFloat() / benchmark.toFloat()
+    val progress = when {
+        todayStats.deReelMinutes <= 0 -> 0f
+        else -> rawRatio.coerceIn(0.03f, 1f)
+    }
+
+    val sunsetBrush = Brush.horizontalGradient(
+        listOf(
+            Color(0xFFFCAF45),
+            Color(0xFFE1306C),
+            Color(0xFF833AB4),
+        )
+    )
+
+    val gradeTint = when (todayStats.focusGrade) {
+        "A+", "A" -> Color(0xFF4ADE80)
+        "B" -> Color(0xFFFCAF45)
+        else -> Color(0xFFE1306C)
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = 0.75.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(18.dp),
+            ),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    Text(
+                        text = "TODAY",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.1.sp,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = DeReelMetrics.formatDuration(todayStats.deReelMinutes),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.8).sp,
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "in DeReel",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.5.sp,
+                            modifier = Modifier.padding(bottom = 5.dp),
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(gradeTint.copy(alpha = 0.14f))
+                        .border(
+                            width = 0.75.dp,
+                            color = gradeTint.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(12.dp),
+                        )
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = todayStats.focusGrade,
+                        color = gradeTint,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                if (progress > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(sunsetBrush),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = DeReelMetrics.formatDuration(todayStats.estimatedSavedMinutes),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.4).sp,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "est. saved vs. ${DeReelMetrics.formatDuration(todayStats.ageBenchmarkMinutes)} avg (${todayStats.ageBracketLabel})",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+
+                VerticalDivider(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .padding(horizontal = 14.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+
+                Column(modifier = Modifier.weight(0.85f)) {
+                    Text(
+                        text = "${todayStats.shieldSaves}",
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.4).sp,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (todayStats.shieldSaves == 1) "rabbit hole stopped" else "rabbit holes stopped",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyFactCard(
+    fact: DailyFact,
+    ageBracketLabel: String,
+) {
+    val audienceLabel = if ("all" in fact.ageGroups && fact.ageGroups.size == 1) {
+        "All ages"
+    } else {
+        "Ages $ageBracketLabel"
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = 0.75.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(18.dp),
+            ),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "DAILY FACT",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.1.sp,
+                )
+                Text(
+                    text = audienceLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
                 )
             }
 
-            // Intentionally clean empty space awaiting future Home dashboard widgets.
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = fact.stat,
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.5).sp,
             )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = fact.body,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.84f),
+                fontSize = 13.5.sp,
+                lineHeight = 19.5.sp,
+            )
+
+            if (fact.source.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Source: ${fact.source}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    fontSize = 11.5.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyReceiptCard(
+    receipt: WeeklyReceipt,
+    onShareClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = 0.75.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(18.dp),
+            ),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "WEEKLY RECEIPT",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.1.sp,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "${DeReelMetrics.formatDuration(receipt.weekSavedMinutes)} est. saved · ${receipt.weekShieldSaves} stopped",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Grade ${receipt.focusGrade} · ${DeReelMetrics.formatDuration(receipt.avgDailyMinutes)}/day avg",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Button(
+                onClick = onShareClick,
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.onBackground,
+                    contentColor = MaterialTheme.colorScheme.background,
+                ),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Share",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }

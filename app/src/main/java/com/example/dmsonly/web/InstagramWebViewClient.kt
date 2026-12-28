@@ -23,6 +23,7 @@ class InstagramWebViewClient(
     private val onRendererGone: () -> Unit,
     private val onCurrentUrlChanged: (String?) -> Unit = {},
     private val onStoryClosedToHome: () -> Unit = {},
+    private val onShieldSave: () -> Unit = {},
 ) : WebViewClient() {
     private val dmReelNavigationGuard = DmReelNavigationGuard()
 
@@ -52,7 +53,7 @@ class InstagramWebViewClient(
             view.stopLoading()
             val cameFromStory = InstagramRoutes.isStoryUrl(lastObservedMainFrameUrl)
             lastObservedMainFrameUrl = url
-            if (cameFromStory) onStoryClosedToHome()
+            if (cameFromStory) onStoryClosedToHome() else onShieldSave()
             view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
             return
         }
@@ -131,7 +132,7 @@ class InstagramWebViewClient(
                 val cameFromStory = InstagramRoutes.isStoryUrl(view.url) ||
                     InstagramRoutes.isStoryUrl(lastObservedMainFrameUrl)
                 lastObservedMainFrameUrl = request.url.toString()
-                if (cameFromStory) onStoryClosedToHome()
+                if (cameFromStory) onStoryClosedToHome() else onShieldSave()
                 view.loadUrl(decision.url)
                 true
             }
@@ -160,7 +161,7 @@ class InstagramWebViewClient(
             view.stopLoading()
             val cameFromStory = InstagramRoutes.isStoryUrl(lastObservedMainFrameUrl)
             lastObservedMainFrameUrl = url
-            if (cameFromStory) onStoryClosedToHome()
+            if (cameFromStory) onStoryClosedToHome() else onShieldSave()
             view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
             return
         }
@@ -194,7 +195,7 @@ class InstagramWebViewClient(
             view.stopLoading()
             val cameFromStory = InstagramRoutes.isStoryUrl(lastObservedMainFrameUrl)
             lastObservedMainFrameUrl = url
-            if (cameFromStory) onStoryClosedToHome()
+            if (cameFromStory) onStoryClosedToHome() else onShieldSave()
             view.loadUrl(InstagramRoutes.SAFE_BACK_URL)
             return
         }

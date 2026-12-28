@@ -46,6 +46,7 @@ fun InstagramWebView(
     onProfileUrlDiscovered: (String) -> Unit = {},
     onStoriesUpdated: (List<StoryTrayItem>) -> Unit = {},
     onStoryClosedToHome: () -> Unit = {},
+    onShieldSave: () -> Unit = {},
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     var generation by remember { mutableIntStateOf(0) }
@@ -57,6 +58,7 @@ fun InstagramWebView(
     val latestOnProfileUrlDiscovered by rememberUpdatedState(onProfileUrlDiscovered)
     val latestOnStoriesUpdated by rememberUpdatedState(onStoriesUpdated)
     val latestOnStoryClosedToHome by rememberUpdatedState(onStoryClosedToHome)
+    val latestOnShieldSave by rememberUpdatedState(onShieldSave)
 
     val chromeClient = remember {
         InstagramWebChromeClient { latestOnLoading(it < 100) }
@@ -125,6 +127,7 @@ fun InstagramWebView(
                         },
                         onCurrentUrlChanged = latestOnCurrentUrlChanged,
                         onStoryClosedToHome = latestOnStoryClosedToHome,
+                        onShieldSave = latestOnShieldSave,
                     )
                     webViewClient = client
                     webChromeClient = chromeClient
@@ -141,6 +144,7 @@ fun InstagramWebView(
                                 val parsed = StoryTrayParser.parse(rawJson)
                                 latestOnStoriesUpdated(parsed)
                             },
+                            onShieldSave = { latestOnShieldSave() },
                         ),
                         "DeReelGuard"
                     )
@@ -238,6 +242,7 @@ private class DmReelGuardJavascriptBridge(
     private val client: InstagramWebViewClient,
     private val onProfileUrl: (String) -> Unit,
     private val onStoriesJson: (String) -> Unit,
+    private val onShieldSave: () -> Unit,
 ) {
     @JavascriptInterface
     fun pin(originUrl: String, reelUrl: String) {
@@ -259,6 +264,11 @@ private class DmReelGuardJavascriptBridge(
     @JavascriptInterface
     fun reportStories(json: String) {
         webView.post { onStoriesJson(json) }
+    }
+
+    @JavascriptInterface
+    fun reportShieldSave() {
+        webView.post { onShieldSave() }
     }
 }
 
