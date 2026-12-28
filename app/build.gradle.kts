@@ -31,7 +31,7 @@ val localProperties = Properties().apply {
 val updateRepo = (
     localProperties.getProperty("updateRepo")
         ?: System.getenv("DEREEL_UPDATE_REPO")
-        ?: "Syed-Haseeb97/DeReel"
+        ?: "Syed-Haseeb97/DeReel_instagram"
     ).trim()
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
