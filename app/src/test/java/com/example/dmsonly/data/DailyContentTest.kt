@@ -62,6 +62,23 @@ class DailyContentTest {
     }
 
     @Test
+    fun daytimeAndBucketLabelsMatchSchedule() {
+        assertTrue(TimeGreeting.isDaytime(5))
+        assertTrue(TimeGreeting.isDaytime(12))
+        assertTrue(TimeGreeting.isDaytime(17))
+        assertFalse(TimeGreeting.isDaytime(18))
+        assertFalse(TimeGreeting.isDaytime(23))
+        assertFalse(TimeGreeting.isDaytime(2))
+
+        assertEquals("EARLY MORNING", TimeGreeting.bucketLabel(6))
+        assertEquals("MORNING", TimeGreeting.bucketLabel(9))
+        assertEquals("AFTERNOON", TimeGreeting.bucketLabel(14))
+        assertEquals("EVENING", TimeGreeting.bucketLabel(18))
+        assertEquals("NIGHT", TimeGreeting.bucketLabel(21))
+        assertEquals("LATE NIGHT", TimeGreeting.bucketLabel(1))
+    }
+
+    @Test
     fun metricsComputeAgeBracketsBenchmarksGradesAndFormatting() {
         assertEquals("13–17", DeReelMetrics.ageBracketLabel(15))
         assertEquals("18–24", DeReelMetrics.ageBracketLabel(21))

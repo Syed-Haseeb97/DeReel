@@ -58,7 +58,6 @@ import com.example.dmsonly.data.TimeGreeting
 import com.example.dmsonly.ui.DeReelBottomBar
 import com.example.dmsonly.ui.DeReelHomeScreen
 import com.example.dmsonly.ui.DeReelOnboardingScreen
-import com.example.dmsonly.ui.WeeklyReceiptExporter
 import com.example.dmsonly.ui.theme.DeReelTheme
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -407,14 +406,20 @@ private fun DeReelApp(
                 val todayStats = remember(statsVersion, activeAge) {
                     statsStore.todayStats(activeAge)
                 }
-                val weeklyReceipt = remember(statsVersion, activeAge) {
-                    statsStore.weeklyReceipt(activeAge)
+                val currentHour = remember(statsVersion) {
+                    Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
                 }
                 val dayOfYear = remember(statsVersion) {
                     Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
                 }
                 val greeting = remember(statsVersion, activeName) {
                     TimeGreeting.currentGreeting(activeName)
+                }
+                val timeBucketLabel = remember(currentHour) {
+                    TimeGreeting.bucketLabel(currentHour)
+                }
+                val isDaytime = remember(currentHour) {
+                    TimeGreeting.isDaytime(currentHour)
                 }
                 val dailyFact = remember(dayOfYear, activeAge, remoteFacts) {
                     DailyFactsProvider.factForDate(dayOfYear, activeAge, remoteFacts)
@@ -423,9 +428,10 @@ private fun DeReelApp(
                     stories = stories,
                     isLoggedIn = true,
                     greeting = greeting,
+                    timeBucketLabel = timeBucketLabel,
+                    isDaytime = isDaytime,
                     todayStats = todayStats,
                     dailyFact = dailyFact,
-                    weeklyReceipt = weeklyReceipt,
                     onStoryClick = { item ->
                         errorMessage = null
                         storyOpenedFromHome = true
@@ -441,9 +447,6 @@ private fun DeReelApp(
                             "window.__DM_ONLY_FETCH_STORIES__ && window.__DM_ONLY_FETCH_STORIES__(true)",
                             null
                         )
-                    },
-                    onShareWeeklyReceipt = {
-                        WeeklyReceiptExporter.shareReceipt(context, activeName, weeklyReceipt)
                     },
                     onEditProfile = {
                         editingProfile = true

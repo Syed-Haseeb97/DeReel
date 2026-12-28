@@ -75,6 +75,17 @@ object TimeGreeting {
         return combined[index].replace("{name}", name)
     }
 
+    fun isDaytime(hourOfDay: Int): Boolean = hourOfDay in 5..17
+
+    fun bucketLabel(hourOfDay: Int): String = when (hourOfDay) {
+        in 5..7 -> "EARLY MORNING"
+        in 8..11 -> "MORNING"
+        in 12..15 -> "AFTERNOON"
+        in 16..19 -> "EVENING"
+        in 20..23 -> "NIGHT"
+        else -> "LATE NIGHT"
+    }
+
     fun currentGreeting(name: String): String {
         val cal = Calendar.getInstance()
         val hour = cal.get(Calendar.HOUR_OF_DAY)

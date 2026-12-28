@@ -3,6 +3,10 @@ package com.example.dmsonly.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,9 +33,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -40,7 +41,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,7 +53,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,7 +68,6 @@ import com.example.dmsonly.R
 import com.example.dmsonly.data.DailyFact
 import com.example.dmsonly.data.DeReelMetrics
 import com.example.dmsonly.data.TodayStats
-import com.example.dmsonly.data.WeeklyReceipt
 import com.example.dmsonly.web.StoryTrayItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -82,22 +84,31 @@ private object StoryAvatarCache {
     }
 }
 
+private val SunsetGold = Color(0xFFFCAF45)
+private val SunsetOrange = Color(0xFFF77737)
+private val SunsetRose = Color(0xFFE1306C)
+private val SunsetMagenta = Color(0xFFC13584)
+private val SunsetCoral = Color(0xFFF472A0)
+private val SunsetPlum = Color(0xFF833AB4)
+private val CalmMint = Color(0xFF4ADE80)
+private val TwilightViolet = Color(0xFFA78BFA)
+
 /**
- * Minimal, modern Home canvas featuring the DeReel brand header and a
- * distraction-free native Stories tray fetched from the logged-in session.
- * The Home feed itself is never loaded.
+ * Calm, atmospheric Home canvas featuring the DeReel brand header, a time-aware
+ * greeting banner with real dusk/dawn artwork, native Stories tray, honest
+ * Today focus card (screen time, focus grade, shield saves), and Daily Fact card.
  */
 @Composable
 fun DeReelHomeScreen(
     stories: List<StoryTrayItem>,
     isLoggedIn: Boolean,
     greeting: String,
+    timeBucketLabel: String,
+    isDaytime: Boolean,
     todayStats: TodayStats,
     dailyFact: DailyFact,
-    weeklyReceipt: WeeklyReceipt,
     onStoryClick: (StoryTrayItem) -> Unit,
     onRefreshStories: () -> Unit,
-    onShareWeeklyReceipt: () -> Unit,
     onEditProfile: () -> Unit,
     onRefreshSession: () -> Unit,
     onClearSession: () -> Unit,
@@ -198,17 +209,15 @@ fun DeReelHomeScreen(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
             ) {
-                Text(
-                    text = greeting,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = (-0.4).sp,
-                    lineHeight = 27.sp,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                GreetingBannerCard(
+                    greeting = greeting,
+                    timeBucketLabel = timeBucketLabel,
+                    isDaytime = isDaytime,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 )
 
                 if (isLoggedIn) {
+                    Spacer(modifier = Modifier.height(6.dp))
                     StoriesSection(
                         stories = stories,
                         onStoryClick = onStoryClick,
@@ -220,180 +229,295 @@ fun DeReelHomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     TodayFocusCard(todayStats = todayStats)
                     DailyFactCard(
                         fact = dailyFact,
                         ageBracketLabel = todayStats.ageBracketLabel,
                     )
-                    WeeklyReceiptCard(
-                        receipt = weeklyReceipt,
-                        onShareClick = onShareWeeklyReceipt,
-                    )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
             }
         }
     }
 }
 
 @Composable
-private fun TodayFocusCard(todayStats: TodayStats) {
-    val benchmark = todayStats.ageBenchmarkMinutes.coerceAtLeast(1)
-    val rawRatio = todayStats.deReelMinutes.toFloat() / benchmark.toFloat()
-    val progress = when {
-        todayStats.deReelMinutes <= 0 -> 0f
-        else -> rawRatio.coerceIn(0.03f, 1f)
-    }
+private fun GreetingBannerCard(
+    greeting: String,
+    timeBucketLabel: String,
+    isDaytime: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val artRes = if (isDaytime) R.drawable.home_day else R.drawable.home_night
+    val eyebrowColor = if (isDaytime) SunsetGold else TwilightViolet
+    val borderColor = if (isDaytime) SunsetRose.copy(alpha = 0.24f) else TwilightViolet.copy(alpha = 0.24f)
 
-    val sunsetBrush = Brush.horizontalGradient(
-        listOf(
-            Color(0xFFFCAF45),
-            Color(0xFFE1306C),
-            Color(0xFF833AB4),
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(142.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .border(0.75.dp, borderColor, RoundedCornerShape(20.dp)),
+    ) {
+        Image(
+            painter = painterResource(id = artRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
         )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color.Black.copy(alpha = 0.62f),
+                        0.68f to Color.Black.copy(alpha = 0.22f),
+                        1f to Color.Transparent,
+                    )
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.55f to Color.Black.copy(alpha = 0.16f),
+                        1f to Color.Black.copy(alpha = 0.72f),
+                    )
+                ),
+        )
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+        ) {
+            Text(
+                text = timeBucketLabel,
+                color = eyebrowColor,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
+            )
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = greeting,
+                color = Color(0xFFFAFAFC),
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.4).sp,
+                lineHeight = 25.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TodayFocusCard(todayStats: TodayStats) {
+    // Calm 60-minute daily scale for visual pacing (no "saved time" estimate).
+    val progressScaleMinutes = 60f
+    val targetProgress = when {
+        todayStats.deReelMinutes <= 0 -> 0f
+        else -> (todayStats.deReelMinutes.toFloat() / progressScaleMinutes).coerceIn(0.03f, 1f)
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+        label = "screenTimeRing",
     )
 
     val gradeTint = when (todayStats.focusGrade) {
-        "A+", "A" -> Color(0xFF4ADE80)
-        "B" -> Color(0xFFFCAF45)
-        else -> Color(0xFFE1306C)
+        "A+", "A" -> CalmMint
+        "B" -> SunsetGold
+        else -> SunsetCoral
     }
+
+    val ringColors = listOf(
+        SunsetGold,
+        SunsetOrange,
+        SunsetRose,
+        SunsetMagenta,
+        SunsetPlum,
+        SunsetGold,
+    )
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .border(
                 width = 0.75.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(18.dp),
+                color = SunsetRose.copy(alpha = 0.24f),
+                shape = RoundedCornerShape(22.dp),
             ),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(22.dp),
+        color = Color(0xFF0E0C12),
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            // Flagship circular Screen Time ring (Apple/Oura/Opal style in IG sunset palette)
+            Box(
+                modifier = Modifier.size(144.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Column {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokePx = 14.dp.toPx()
+                    val glowPx = 22.dp.toPx()
+                    val inset = glowPx / 2f
+                    val arcSize = androidx.compose.ui.geometry.Size(
+                        width = size.width - glowPx,
+                        height = size.height - glowPx,
+                    )
+                    val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                    val sweepBrush = Brush.sweepGradient(
+                        colors = ringColors,
+                        center = center,
+                    )
+
+                    // Rotate canvas so sweepGradient seam starts cleanly at 12 o'clock.
+                    rotate(degrees = -90f, pivot = center) {
+                        // Subtle chromatically tinted inactive track
+                        drawArc(
+                            color = SunsetMagenta.copy(alpha = 0.16f),
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                        )
+
+                        if (animatedProgress > 0.002f) {
+                            val sweep = (animatedProgress * 360f).coerceIn(8f, 360f)
+                            // Soft OLED luminance glow beneath active arc
+                            drawArc(
+                                brush = sweepBrush,
+                                startAngle = 0f,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                alpha = 0.18f,
+                                style = Stroke(width = glowPx, cap = StrokeCap.Round),
+                            )
+                            // Crisp primary active gradient arc
+                            drawArc(
+                                brush = sweepBrush,
+                                startAngle = 0f,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                            )
+                        }
+                    }
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "TODAY",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
+                        color = SunsetCoral,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.1.sp,
+                        letterSpacing = 1.2.sp,
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = DeReelMetrics.formatDuration(todayStats.deReelMinutes),
+                        color = Color(0xFFFAFAFC),
+                        fontSize = 27.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.8).sp,
+                    )
+                    Text(
+                        text = "in DeReel",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.5.sp,
+                    )
+                }
+            }
+
+            // Right column: clean, real metrics only
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(gradeTint.copy(alpha = 0.15f))
+                            .border(
+                                width = 0.75.dp,
+                                color = gradeTint.copy(alpha = 0.42f),
+                                shape = RoundedCornerShape(10.dp),
+                            )
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
-                            text = DeReelMetrics.formatDuration(todayStats.deReelMinutes),
-                            color = MaterialTheme.colorScheme.onBackground,
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = (-0.8).sp,
+                            text = todayStats.focusGrade,
+                            color = gradeTint,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Column {
                         Text(
-                            text = "in DeReel",
+                            text = "Focus grade",
+                            color = Color(0xFFFAFAFC),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "60m calm pace",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.5.sp,
-                            modifier = Modifier.padding(bottom = 5.dp),
+                            fontSize = 11.sp,
                         )
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(gradeTint.copy(alpha = 0.14f))
-                        .border(
-                            width = 0.75.dp,
-                            color = gradeTint.copy(alpha = 0.35f),
-                            shape = RoundedCornerShape(12.dp),
+                HorizontalDivider(thickness = 0.5.dp, color = Color(0xFF26202B))
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(listOf(SunsetGold, SunsetRose))
+                                ),
                         )
-                        .padding(horizontal = 13.dp, vertical = 7.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text(
+                            text = "${todayStats.shieldSaves}",
+                            color = SunsetGold,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.4).sp,
+                        )
+                    }
                     Text(
-                        text = todayStats.focusGrade,
-                        color = gradeTint,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                if (progress > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(sunsetBrush),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = DeReelMetrics.formatDuration(todayStats.estimatedSavedMinutes),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.4).sp,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "est. saved vs. ${DeReelMetrics.formatDuration(todayStats.ageBenchmarkMinutes)} avg (${todayStats.ageBracketLabel})",
+                        text = if (todayStats.shieldSaves == 1) {
+                            "rabbit hole stopped"
+                        } else {
+                            "rabbit holes stopped"
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.5.sp,
-                        lineHeight = 15.sp,
-                    )
-                }
-
-                VerticalDivider(
-                    modifier = Modifier
-                        .height(36.dp)
-                        .padding(horizontal = 14.dp),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-
-                Column(modifier = Modifier.weight(0.85f)) {
-                    Text(
-                        text = "${todayStats.shieldSaves}",
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.4).sp,
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (todayStats.shieldSaves == 1) "rabbit hole stopped" else "rabbit holes stopped",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.5.sp,
-                        lineHeight = 15.sp,
+                        fontSize = 12.sp,
                     )
                 }
             }
@@ -412,17 +536,34 @@ private fun DailyFactCard(
         "Ages $ageBracketLabel"
     }
 
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
             .border(
                 width = 0.75.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(18.dp),
+                color = SunsetPlum.copy(alpha = 0.34f),
+                shape = RoundedCornerShape(20.dp),
             ),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
+        Image(
+            painter = painterResource(id = R.drawable.fact_card_bg),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize(),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color.Black.copy(alpha = 0.42f),
+                        0.65f to Color.Black.copy(alpha = 0.14f),
+                        1f to Color.Black.copy(alpha = 0.08f),
+                    )
+                ),
+        )
+
         Column(modifier = Modifier.padding(18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -431,18 +572,19 @@ private fun DailyFactCard(
             ) {
                 Text(
                     text = "DAILY FACT",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = SunsetGold,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.1.sp,
                 )
                 Text(
                     text = audienceLabel,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Color(0xFFF5E9F2),
                     fontSize = 11.sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 9.dp, vertical = 3.dp),
                 )
             }
@@ -451,8 +593,8 @@ private fun DailyFactCard(
 
             Text(
                 text = fact.stat,
-                color = MaterialTheme.colorScheme.onBackground,
-                fontSize = 23.sp,
+                color = Color(0xFFFFFFFF),
+                fontSize = 24.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.5).sp,
             )
@@ -461,7 +603,7 @@ private fun DailyFactCard(
 
             Text(
                 text = fact.body,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.84f),
+                color = Color(0xFFEDEAF0),
                 fontSize = 13.5.sp,
                 lineHeight = 19.5.sp,
             )
@@ -470,83 +612,8 @@ private fun DailyFactCard(
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = "Source: ${fact.source}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    color = Color(0xFFD0C4D4),
                     fontSize = 11.5.sp,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun WeeklyReceiptCard(
-    receipt: WeeklyReceipt,
-    onShareClick: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                width = 0.75.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(18.dp),
-            ),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "WEEKLY RECEIPT",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.1.sp,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "${DeReelMetrics.formatDuration(receipt.weekSavedMinutes)} est. saved · ${receipt.weekShieldSaves} stopped",
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Grade ${receipt.focusGrade} · ${DeReelMetrics.formatDuration(receipt.avgDailyMinutes)}/day avg",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Button(
-                onClick = onShareClick,
-                shape = RoundedCornerShape(999.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.onBackground,
-                    contentColor = MaterialTheme.colorScheme.background,
-                ),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Share,
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Share",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }
@@ -619,10 +686,10 @@ private fun StoryBubble(
     val bgColor = MaterialTheme.colorScheme.background
     val ringBrush = when {
         item.hasUnseen && item.isCloseFriends -> Brush.linearGradient(
-            listOf(Color(0xFF22C55E), Color(0xFF4ADE80), Color(0xFF16A34A))
+            listOf(Color(0xFF22C55E), CalmMint, Color(0xFF16A34A))
         )
         item.hasUnseen -> Brush.linearGradient(
-            listOf(Color(0xFFFCAF45), Color(0xFFE1306C), Color(0xFF833AB4))
+            listOf(SunsetGold, SunsetRose, SunsetPlum)
         )
         else -> Brush.linearGradient(
             listOf(
