@@ -6,6 +6,10 @@ Custom Instagram-style distraction-free bottom bar, section-level Reels/feed shi
 
 ## Completed
 
+- **Production release signing & CI release pipeline**:
+  - Updated `app/build.gradle.kts` to support release signing via `keystore.properties` or CI env vars (`RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`), explicitly set `isDebuggable = false`, and fail loudly on any release task without valid credentials (removed silent fallback to debug signing).
+  - Updated `app/proguard-rules.pro` to preserve `@JavascriptInterface` bridge methods (`DmReelGuardJavascriptBridge`) under R8 minification.
+  - Updated `.github/workflows/android.yml` so tagged `v*` releases run `assembleRelease` (instead of publishing `DeReel-debug-apk`), verify with `aapt2`/`apksigner` that the APK is non-debuggable and not signed with `CN=Android Debug`, stage `DeReel-<tag>.apk`, and clean up the temporary keystore (`if: always()`).
 - **Home dashboard, onboarding & remote daily facts** (no fake streak / 7-dots):
   - Added polished OLED one-time onboarding (`OnboardingScreen.kt`) collecting name and age (`13–99`) strictly on-device, editable later via `⋮ → Edit name & age`.
   - Added local-only `DeReelStatsStore.kt` tracking active foreground DeReel minutes (flushed every 15s + on `ON_PAUSE`), real blocked Reel/feed/inline-DM-swipe **Shield Saves** (debounced in both JS and Kotlin), estimated time reclaimed vs. age-bracket daily benchmark (`13–17`: 210m, `18–24`: 180m, `25–34`: 135m, `35+`: 105m), and honest focus grade (`A+`..`D`).

@@ -52,22 +52,80 @@ jobs:
       contents: write
 
     steps:
-      - name: Download built debug APK
-        uses: actions/download-artifact@v4
+      - name: Checkout
+        uses: actions/checkout@v6
         with:
-          name: DeReel-debug-apk
-          path: dist
+          fetch-depth: 0
 
-      - name: Rename APK with version tag
-        run: mv dist/app-debug.apk "dist/DeReel-${GITHUB_REF_NAME}.apk"
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Restore release keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ] || [ -z "$RELEASE_STORE_PASSWORD" ] || \
+             [ -z "$RELEASE_KEY_ALIAS" ] || [ -z "$RELEASE_KEY_PASSWORD" ]; then
+            echo "ERROR: Missing one or more release signing secrets (RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD)."
+            exit 1
+          fi
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$RUNNER_TEMP/dereel-release.jks"
+          echo "RELEASE_STORE_FILE=$RUNNER_TEMP/dereel-release.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Verify APK is non-debuggable and release-signed
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK"
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          if "$AAPT2" dump badging "$APK" | grep -q "application-debuggable"; then
+            echo "ERROR: Release APK is still debuggable!"
+            exit 1
+          fi
+          CERT_INFO="$("$APKSIGNER" verify --print-certs "$APK")"
+          echo "$CERT_INFO"
+          if echo "$CERT_INFO" | grep -qi "CN=Android Debug"; then
+            echo "ERROR: Release APK is signed with a debug certificate!"
+            exit 1
+          fi
+
+      - name: Stage versioned release APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/DeReel-${GITHUB_REF_NAME}.apk"
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeReel-release-apk
+          path: dist/DeReel-*.apk
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          SHA256="$(sha256sum "dist/DeReel-${GITHUB_REF_NAME}.apk" | awk '{print $1}')"
           gh release create "$GITHUB_REF_NAME" "dist/DeReel-${GITHUB_REF_NAME}.apk" \
             --repo "$GITHUB_REPOSITORY" \
             --title "DeReel $GITHUB_REF_NAME" \
+            --notes "Signed release build (non-debuggable, R8-minified). SHA-256: $SHA256" \
             --generate-notes
 
       - name: Mirror APK release to public DeReel_instagram repo
@@ -83,4 +141,8 @@ jobs:
             "dist/DeReel-${GITHUB_REF_NAME}.apk" \
             --repo "Syed-Haseeb97/DeReel_instagram" \
             --title "DeReel $GITHUB_REF_NAME" \
-            --notes "Official public APK release for DeReel $GITHUB_REF_NAME. Source code remains private; verify checksum SHA-256: $SHA256"
+            --notes "Official public signed APK release for DeReel $GITHUB_REF_NAME. Source code remains private; verify checksum SHA-256: $SHA256"
+
+      - name: Clean up release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/dereel-release.jks"
