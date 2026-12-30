@@ -68,6 +68,7 @@ import com.example.dmsonly.web.InstagramRoutes
 import com.example.dmsonly.web.InstagramWebView
 import com.example.dmsonly.web.StoryTrayItem
 import com.example.dmsonly.web.clearInstagramSession
+import com.posthog.PostHog
 
 private const val WEBVIEW_STATE_KEY = "webview_state"
 
@@ -291,6 +292,10 @@ private fun DeReelApp(
                     onTabSelected = { tab ->
                         errorMessage = null
                         storyOpenedFromHome = false
+                        PostHog.capture(
+                            event = "tab_selected",
+                            properties = mapOf("tab" to tab.name.lowercase()),
+                        )
                         if (tab == DeReelTab.HOME) {
                             showHome = true
                             return@DeReelBottomBar
@@ -358,6 +363,7 @@ private fun DeReelApp(
                     },
                     onShieldSave = {
                         if (statsStore.recordShieldSave()) {
+                            PostHog.capture(event = "distraction_blocked")
                             statsVersion++
                         }
                     },
@@ -379,6 +385,7 @@ private fun DeReelApp(
                         ErrorOverlay(
                             message = message,
                             onRetry = {
+                                PostHog.capture(event = "load_retry_clicked")
                                 errorMessage = null
                                 reloadToken++
                             },
@@ -393,6 +400,10 @@ private fun DeReelApp(
                     initialAge = userProfile?.age?.toString().orEmpty(),
                     isEditing = userProfile != null,
                     onSubmit = { name, age ->
+                        // Name and age stay on the device; only the action is recorded.
+                        PostHog.capture(
+                            event = if (userProfile == null) "onboarding_completed" else "profile_updated",
+                        )
                         statsStore.saveUserProfile(name, age)
                         userProfile = statsStore.getUserProfile()
                         editingProfile = false
@@ -433,6 +444,10 @@ private fun DeReelApp(
                     todayStats = todayStats,
                     dailyFact = dailyFact,
                     onStoryClick = { item ->
+                        PostHog.capture(
+                            event = "story_opened",
+                            properties = mapOf("has_unseen" to item.hasUnseen),
+                        )
                         errorMessage = null
                         storyOpenedFromHome = true
                         showHome = false
@@ -443,6 +458,7 @@ private fun DeReelApp(
                         }
                     },
                     onRefreshStories = {
+                        PostHog.capture(event = "stories_refreshed")
                         webView?.evaluateJavascript(
                             "window.__DM_ONLY_FETCH_STORIES__ && window.__DM_ONLY_FETCH_STORIES__(true)",
                             null
@@ -452,6 +468,7 @@ private fun DeReelApp(
                         editingProfile = true
                     },
                     onRefreshSession = {
+                        PostHog.capture(event = "instagram_session_refreshed")
                         errorMessage = null
                         reloadToken++
                         showHome = false
@@ -471,6 +488,10 @@ private fun DeReelApp(
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     onRestartClick = {
                         val activity = context as? ComponentActivity ?: return@UpdateReadyBanner
+                        PostHog.capture(
+                            event = "app_update_install_clicked",
+                            properties = mapOf("version" to readyUpdate.versionTag),
+                        )
                         AppUpdater.launchInstallAndRestart(activity, readyUpdate.apkFile)
                     },
                 )
@@ -492,6 +513,7 @@ private fun DeReelApp(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        PostHog.capture(event = "instagram_session_cleared")
                         showClearDialog = false
                         showHome = false
                         storyOpenedFromHome = false

@@ -31,6 +31,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.NavigationListener
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.posthog.PostHog
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -164,6 +165,7 @@ fun InstagramWebView(
                                     event.y,
                                     client.isDmReelPinned
                                 ) {
+                                    PostHog.capture(event = "dm_reel_exited")
                                     client.exitPinnedReelToDm(this)
                                 }
                             }
