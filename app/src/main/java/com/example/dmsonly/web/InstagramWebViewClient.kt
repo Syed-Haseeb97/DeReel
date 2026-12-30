@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
@@ -14,6 +15,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.view.View
 import com.example.dmsonly.web.InstagramRoutes.Decision
+import com.posthog.PostHog
 import org.json.JSONObject
 
 class InstagramWebViewClient(
@@ -235,6 +237,14 @@ class InstagramWebViewClient(
 
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
         if (request.isForMainFrame) {
+            PostHog.capture(
+                event = "instagram_load_failed",
+                properties = mapOf("failure_type" to "network", "error_code" to error.errorCode),
+            )
+            PostHog.logger.warn(
+                "instagram main frame load failed",
+                mapOf("failure_type" to "network", "error_code" to error.errorCode),
+            )
             onLoadingChanged(false)
             onMainFrameError(error.description?.toString() ?: "Unable to connect to Instagram")
         }
@@ -243,6 +253,10 @@ class InstagramWebViewClient(
 
     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
         if (request.isForMainFrame && errorResponse.statusCode >= 400) {
+            PostHog.capture(
+                event = "instagram_load_failed",
+                properties = mapOf("failure_type" to "http", "status_code" to errorResponse.statusCode),
+            )
             onLoadingChanged(false)
             onMainFrameError("Instagram returned HTTP " + errorResponse.statusCode + ". Try again in a moment.")
         }
@@ -252,12 +266,24 @@ class InstagramWebViewClient(
     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
         handler.cancel()
         if (error.url == view.url) {
+            PostHog.capture(
+                event = "instagram_load_failed",
+                properties = mapOf("failure_type" to "ssl", "error_code" to error.primaryError),
+            )
             onLoadingChanged(false)
             onMainFrameError("The secure connection to Instagram could not be verified.")
         }
     }
 
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+        PostHog.capture(
+            event = "instagram_load_failed",
+            properties = mapOf("failure_type" to "renderer_gone"),
+        )
+        PostHog.logger.error(
+            "webview renderer process gone",
+            mapOf("did_crash" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail.didCrash())),
+        )
         onLoadingChanged(false)
         onRendererGone()
         return true
@@ -266,6 +292,7 @@ class InstagramWebViewClient(
     private fun openExternal(view: WebView, uri: Uri) {
         try {
             view.context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+            PostHog.capture(event = "external_link_opened")
         } catch (_: ActivityNotFoundException) {
             onMainFrameError("No app can open this link.")
         }

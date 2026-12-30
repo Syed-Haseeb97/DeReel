@@ -35,6 +35,20 @@ val updateRepo = (
         ?: "Syed-Haseeb97/DeReel_instagram"
     ).trim()
 
+val postHogProperties = Properties().apply {
+    val file = file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+fun postHogValue(propKey: String, envKey: String): String? =
+    postHogProperties.getProperty(propKey)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+
+// The project token is public. The fallback keeps CI and release builds reporting.
+val postHogProjectToken = postHogValue("posthog.projectToken", "POSTHOG_PROJECT_TOKEN")
+    ?: "phc_q9ugEvKd2oUWToNZheNkfdfo6gxxDPZzDmqYsthK3KBv"
+// Blank means the SDK's default host.
+val postHogHost = postHogValue("posthog.host", "POSTHOG_HOST").orEmpty()
+
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
@@ -82,6 +96,8 @@ android {
         versionCode = resolvedVersionCode
         versionName = resolvedVersionName
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
+        buildConfigField("String", "POSTHOG_PROJECT_TOKEN", "\"$postHogProjectToken\"")
+        buildConfigField("String", "POSTHOG_HOST", "\"$postHogHost\"")
     }
 
     signingConfigs {
@@ -148,6 +164,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.12.2")
     implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.webkit:webkit:1.17.1")
+    implementation("com.posthog:posthog-android:4.+")
 
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
     implementation(composeBom)

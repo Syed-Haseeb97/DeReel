@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.posthog.PostHog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -148,10 +149,15 @@ object AppUpdater {
         }.getOrDefault(false)
 
         if (!downloaded || !isValidApkFile(apkFile)) {
+            PostHog.logger.warn("app update download failed", mapOf("version" to release.versionTag))
             return@withContext UpdateState.Idle
         }
 
         prefs.edit().putString(KEY_DOWNLOADED_VERSION, release.versionTag).apply()
+        PostHog.capture(
+            event = "app_update_downloaded",
+            properties = mapOf("version" to release.versionTag),
+        )
         UpdateState.Ready(release.versionTag, apkFile)
     }
 
